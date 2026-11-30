@@ -596,9 +596,20 @@ async def upload_character_photos(
         character.appearance_en = extracted["appearance_en"]
         db.commit()
 
-    # 실사 캐릭터: appearance_en 저장 (얼굴·체형 기술)
-    if is_photo_real and extracted.get("appearance_en"):
-        character.appearance_en = extracted["appearance_en"]
+    # 실사 캐릭터: 구조화 필드로 appearance_en 조립
+    if is_photo_real and not is_animal:
+        if extracted.get("appearance_en"):
+            character.appearance_en = extracted["appearance_en"]
+        else:
+            parts = []
+            for k in ("gender", "age_group", "hair_style", "hair_color", "body_type", "mood"):
+                v = extracted.get(k)
+                if v:
+                    parts.append(v.replace("_", " "))
+            if extracted.get("extra_notes"):
+                parts.append(extracted["extra_notes"])
+            if parts:
+                character.appearance_en = ", ".join(parts)
         db.commit()
 
     return {
@@ -606,6 +617,7 @@ async def upload_character_photos(
         "reference_photos": urls,
         "is_photo_real": character.is_photo_real,
         "consent_given": character.consent_given,
+        "appearance_en": character.appearance_en,
         "extracted": extracted,
     }
 

@@ -85,13 +85,14 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
   // 카피 디자인 (onecut_ad 전용)
   const [copyDesign, setCopyDesign] = useState(() => gateStatus?.idea_brief?.copy_design || { font: 'handwritten', position: 'auto', emphasis: null });
   // 설명 장치 (onecut_ad 전용)
-  // 기본 OFF: 제품 없거나 목적이 SNS콘텐츠·이벤트·정보전달·밈
+  // 기본 OFF: 제품 없거나 제품 특징 비었거나 목적이 SNS콘텐츠·이벤트·정보전달·밈
   const _DEVICE_OFF_PURPOSES = new Set(['sns_content', 'event_promo', 'info_delivery', 'meme_parody']);
   const _savedDevice = gateStatus?.idea_brief?.onecut_device;
   const _hasProduct = !!(gateStatus?.idea_brief?.product_name);
+  const _hasProductInfo = !!gateStatus?.idea_brief?.product_info?.trim();
   const _deviceDefault = _savedDevice?.device
     ? true  // 이미 저장된 값이 있으면 존중
-    : (_hasProduct && !_DEVICE_OFF_PURPOSES.has(gateStatus?.idea_brief?.ad_purpose));
+    : (_hasProduct && _hasProductInfo && !_DEVICE_OFF_PURPOSES.has(gateStatus?.idea_brief?.ad_purpose));
   const [onecutDeviceOn, setOnecutDeviceOn] = useState(() => _deviceDefault);
   const [onecutDevice, setOnecutDevice] = useState(() => _savedDevice?.device || 'process');
   const [onecutLabels, setOnecutLabels] = useState(() => _savedDevice?.labels || []);

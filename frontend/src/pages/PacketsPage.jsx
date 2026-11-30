@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Package, ArrowUpCircle, ArrowDownCircle, RefreshCw, CreditCard, ShoppingCart, CheckCircle, XCircle, X } from 'lucide-react';
 import api from '../api/client';
 import { PACKET_USAGE, REFUND_TEXT } from '../utils/packetUsage';
@@ -34,6 +34,7 @@ export default function PacketsPage() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [widgetReady, setWidgetReady] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const confirmedRef = useRef(false);
   const widgetsRef = useRef(null);
   const paymentMethodRef = useRef(null);
@@ -99,6 +100,11 @@ export default function PacketsPage() {
         amount,
       });
       if (res.status === 'paid' || res.status === 'already_paid') {
+        const returnTo = searchParams.get('returnTo');
+        if (returnTo && res.status === 'paid') {
+          navigate(returnTo, { replace: true });
+          return;
+        }
         setPayResult({
           type: 'success',
           message: res.status === 'already_paid'
@@ -223,6 +229,15 @@ export default function PacketsPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
+      {/* 패킷 부족 안내 (다른 화면에서 넘어왔을 때) */}
+      {searchParams.get('needed') && (
+        <div className="rounded-2xl p-4 flex items-center gap-3 border-2 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
+          <Package size={22} className="text-red-500 shrink-0" />
+          <span className="text-sm font-bold text-red-700 dark:text-red-300">
+            {searchParams.get('needed')}패킷 더 필요해요
+          </span>
+        </div>
+      )}
       {/* 결제 결과 배너 */}
       {payResult && (
         <div className={`rounded-2xl p-4 flex items-center gap-3 border-2 ${

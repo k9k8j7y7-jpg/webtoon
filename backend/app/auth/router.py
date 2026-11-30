@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -7,6 +9,8 @@ from app.auth.jwt import create_access_token
 from app.auth.oauth import EXCHANGE_HANDLERS
 from app.users.models import User
 from app.packets.service import grant_packets
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -64,7 +68,7 @@ async def oauth_callback(
             grant_packets(user.id, 3, db)
             db.commit()
         except Exception:
-            pass  # 지급 실패해도 가입은 진행
+            logger.exception("환영 패킷 지급 실패: user_id=%s", user.id)
         is_new = True
     else:
         # Update profile on login

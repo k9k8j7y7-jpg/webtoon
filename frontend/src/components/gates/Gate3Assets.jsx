@@ -532,6 +532,8 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
         if (ext.mood) updateCharField('mood', ext.mood);
         if (ext.extra_notes) updateCharField('detail_notes', ext.extra_notes);
       }
+      // appearance_en 갱신 (백엔드에서 조립)
+      if (data.appearance_en) updateCharField('appearance_en', data.appearance_en);
       // reference_photos 갱신
       setEditingChar(prev => ({ ...prev, reference_photos: data.reference_photos || [] }));
       setCharPhotoExtracted(true);
@@ -1536,11 +1538,17 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
             </button>
             <div className="relative">
               <button
-                onClick={() => setShowRealPicker((v) => !v)}
+                onClick={() => {
+                  if (scriptChars.length === 1) {
+                    addRealCharacter(scriptChars[0].ref_key);
+                  } else {
+                    setShowRealPicker((v) => !v);
+                  }
+                }}
                 disabled={!!job || scriptChars.length === 0}
                 className="flex items-center justify-center gap-1.5 w-full h-12 px-4 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-full transition-colors disabled:opacity-50"
               >
-                <Camera size={12} /> 실사 캐릭터 추가 (사진·패킷 0)
+                <Camera size={12} /> 사진·이미지로 캐릭터 만들기 (패킷 0)
               </button>
               {showRealPicker && (
                 <div className="absolute right-0 mt-1 z-20 min-w-[180px] p-1 rounded-xl border border-border dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg">
@@ -1555,7 +1563,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                         className="w-full text-left px-2 py-1.5 text-xs font-bold rounded-lg text-ink-black dark:text-white hover:bg-blue-50 dark:hover:bg-blue-900/30 disabled:opacity-40 disabled:hover:bg-transparent"
                       >
                         {sc.name || sc.ref_key}
-                        <span className="ml-1 text-[10px] font-normal text-gray-400 dark:text-zinc-500">{already ? '실사 등록됨' : sc.ref_key}</span>
+                        <span className="ml-1 text-[10px] font-normal text-gray-400 dark:text-zinc-500">{already ? '사진 등록됨' : sc.ref_key}</span>
                       </button>
                     );
                   })}
@@ -1574,7 +1582,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
         </div>
         {hasCharacters && photoRealCount > 0 && (
           <p className="text-[11px] font-bold text-blue-500 dark:text-blue-400 -mt-2 mb-3 text-right">
-            재생성 시 실사 캐릭터 {photoRealCount}명 제외
+            재생성 시 사진 캐릭터 {photoRealCount}명 제외
           </p>
         )}
         {!hasStyle && (
@@ -1612,7 +1620,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                     </button>
                     {c.is_photo_real && (
                       <div className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                        실사
+                        사진
                       </div>
                     )}
                     <div className={`text-xs font-bold px-2 py-0.5 rounded-full ${c.status === 'approved' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-500'}`}>
@@ -1647,7 +1655,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                     </label>
                     )}
 
-                    {/* D: 실사 캐릭터 토글 — 사진 업로드보다 위에 배치 (동의 먼저 체크) */}
+                    {/* D: 사진·이미지 캐릭터 토글 — 사진 업로드보다 위에 배치 (동의 먼저 체크) */}
                     <label className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-gray-300 cursor-pointer">
                       <input
                         type="checkbox"
@@ -1655,19 +1663,19 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                         onChange={e => updateCharField('is_photo_real', e.target.checked)}
                         className="rounded border-gray-300 dark:border-zinc-600"
                       />
-                      <span className="font-bold text-blue-600 dark:text-blue-400">실사 캐릭터</span>
-                      <span className="font-normal text-gray-400 dark:text-gray-500">(사진 속 인물이 웹툰에 등장)</span>
+                      <span className="font-bold text-blue-600 dark:text-blue-400">사진·이미지로 캐릭터 만들기</span>
+                      <span className="font-normal text-gray-400 dark:text-gray-500">(사진 속 인물·캐릭터가 웹툰에 등장)</span>
                     </label>
                     {editingChar.is_photo_real && (
                       <div className="space-y-2 pl-5">
-                        <label className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-gray-300 cursor-pointer">
+                        <label className="flex items-start gap-2 text-[10px] text-gray-600 dark:text-gray-300 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={editingChar.consent_given || false}
                             onChange={e => updateCharField('consent_given', e.target.checked)}
-                            className="rounded border-blue-300 dark:border-blue-600"
+                            className="rounded border-blue-300 dark:border-blue-600 mt-0.5"
                           />
-                          <span className="font-bold">본인이거나 초상권 사용에 동의한 사람의 사진입니다</span>
+                          <span className="font-bold">사람 사진은 초상권 동의를 받았으며, 캐릭터·로고 이미지는 사용 권한을 보유하고 있습니다</span>
                         </label>
                         {!editingChar.consent_given && (
                           <p className="text-[10px] text-red-500 dark:text-red-400 font-bold">동의 체크 후 사진을 업로드할 수 있습니다</p>
@@ -1757,8 +1765,15 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                       </div>
                     )}
 
-                    {/* 사람 캐릭터: 구조화 필드 */}
-                    {!editingChar.is_animal && !editingChar.is_photo_real && (
+                    {/* 사진 캐릭터 외형 분석 결과 (한글) */}
+                    {editingChar.is_photo_real && editingChar.appearance_en && (
+                      <div className="px-3 py-2 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 rounded-lg">
+                        <p className="text-[10px] font-bold text-blue-500 dark:text-blue-400 mb-1">외형 분석 결과</p>
+                        <p className="text-xs text-ink-black dark:text-white">{editingChar.appearance_en}</p>
+                      </div>
+                    )}
+                    {/* 사람 캐릭터: 구조화 필드 (사진 캐릭터도 분석 결과 표시) */}
+                    {!editingChar.is_animal && (
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="text-[10px] font-bold text-gray-500 dark:text-gray-400">성별</label>

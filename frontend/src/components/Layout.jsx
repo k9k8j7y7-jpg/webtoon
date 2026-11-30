@@ -1,6 +1,6 @@
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { LogOut, Sparkles, Package, HelpCircle, Menu, Sun, Moon, MessageSquare, FileText, UserCircle, Users } from 'lucide-react';
+import { LogOut, Sparkles, Package, HelpCircle, Menu, Sun, Moon, MessageSquare, FileText, UserCircle, Users, X } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import useHeaderCounts from '../hooks/useHeaderCounts';
 import NoticeBar from './NoticeBar';
@@ -21,6 +21,16 @@ export default function Layout() {
   const { packets, unreadCount } = useHeaderCounts(user);
   // 이름 클릭 → 내 작가 페이지 (닉네임 없으면 설정에서 먼저 정하도록)
   const profilePath = user?.nickname ? `/u/${encodeURIComponent(user.nickname)}` : '/settings';
+
+  // 패킷 부족 배너
+  const [packetShortage, setPacketShortage] = useState(null);
+  useEffect(() => {
+    const handler = (e) => {
+      setPacketShortage(e.detail);
+    };
+    window.addEventListener('packet-shortage', handler);
+    return () => window.removeEventListener('packet-shortage', handler);
+  }, []);
 
   // 환영 패킷 토스트
   useEffect(() => {
@@ -51,6 +61,27 @@ export default function Layout() {
       {welcomeToast && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] bg-emerald-600 text-white px-6 py-3 rounded-full shadow-lg font-bold text-sm animate-bounce">
           🎉 {welcomeToast}
+        </div>
+      )}
+      {packetShortage && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] w-[90vw] max-w-md bg-red-600 text-white px-5 py-3 rounded-2xl shadow-lg flex items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold">{packetShortage.message}</p>
+            <p className="text-xs opacity-80 mt-0.5">보유 {packetShortage.balance}패킷 / 필요 {packetShortage.needed}패킷</p>
+          </div>
+          <button
+            onClick={() => {
+              const returnTo = window.location.pathname.replace(/^\/WEBTOON/, '') + window.location.search;
+              navigate(`/packets?returnTo=${encodeURIComponent(returnTo)}&needed=${packetShortage.needed - packetShortage.balance}`);
+              setPacketShortage(null);
+            }}
+            className="shrink-0 px-4 py-1.5 bg-white text-red-600 text-xs font-black rounded-full hover:bg-red-50 transition-colors"
+          >
+            패킷 충전하기
+          </button>
+          <button onClick={() => setPacketShortage(null)} className="shrink-0 text-white/60 hover:text-white">
+            <X size={16} />
+          </button>
         </div>
       )}
       <NoticeBar />
