@@ -536,6 +536,8 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       }
       // appearance_en 갱신 (백엔드에서 조립)
       if (data.appearance_en) updateCharField('appearance_en', data.appearance_en);
+      // is_animal 자동 감지 (마스코트·캐릭터)
+      if (data.is_animal != null) updateCharField('is_animal', data.is_animal);
       // reference_photos 갱신
       setEditingChar(prev => ({ ...prev, reference_photos: data.reference_photos || [] }));
       setCharPhotoExtracted(true);
@@ -1622,7 +1624,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                     </button>
                     {c.is_photo_real && (
                       <div className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                        사진
+                        {c.is_animal ? '캐릭터' : '사진'}
                       </div>
                     )}
                     <div className={`text-xs font-bold px-2 py-0.5 rounded-full ${c.status === 'approved' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-500'}`}>
@@ -1643,8 +1645,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                         className="w-full mt-0.5 px-2 py-1.5 text-xs font-bold rounded-lg border border-border dark:border-zinc-600 bg-white dark:bg-zinc-800 text-ink-black dark:text-white"
                       />
                     </div>
-                    {/* C: 동물 캐릭터 체크박스 */}
-                    {!editingChar.is_photo_real && (
+                    {/* C: 동물/마스코트/캐릭터 체크박스 */}
                     <label className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-gray-300 cursor-pointer">
                       <input
                         type="checkbox"
@@ -1652,10 +1653,11 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                         onChange={e => updateCharField('is_animal', e.target.checked)}
                         className="rounded border-gray-300 dark:border-zinc-600"
                       />
-                      <span className="font-bold">동물 캐릭터</span>
-                      <span className="font-normal text-gray-400 dark:text-gray-500">(사진 분석 시 동물용 프롬프트 사용)</span>
+                      <span className="font-bold">{editingChar.is_photo_real ? '마스코트·캐릭터' : '동물 캐릭터'}</span>
+                      <span className="font-normal text-gray-400 dark:text-gray-500">
+                        {editingChar.is_photo_real ? '(사람이 아닌 경우 — 성별·나이대 숨김)' : '(사진 분석 시 동물용 프롬프트 사용)'}
+                      </span>
                     </label>
-                    )}
 
                     {/* D: 사진·이미지 캐릭터 토글 — 사진 업로드보다 위에 배치 (동의 먼저 체크) */}
                     <label className="flex items-center gap-2 text-[10px] text-gray-600 dark:text-gray-300 cursor-pointer">
@@ -2390,7 +2392,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                           </div>
                           <div className="flex items-center justify-center gap-1 flex-wrap mt-0.5">
                             {c.is_photo_real && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">사진</span>
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">{c.is_animal ? '캐릭터' : '사진'}</span>
                             )}
                             {c.is_preset && (
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">프리셋</span>

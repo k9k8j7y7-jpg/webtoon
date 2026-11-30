@@ -351,16 +351,19 @@ async def extract_appearance_from_photos(
         )
     else:
         contents.append(
-            "You are extracting appearance traits from this person's photo(s) for a webtoon illustrator. "
-            "Do NOT identify or guess the person's real name or identity. "
+            "You are extracting appearance traits from this photo for a webtoon illustrator. "
+            "The subject may be a real person, a mascot, an animal character, a logo, or an illustration. "
+            "First decide: is this a real human person? Set is_person accordingly. "
+            "Do NOT identify or guess any real person's name or identity. "
             "If multiple photos, extract common features across all photos. "
             "Extract ONLY permanent/fixed physical traits + outfit. "
             "INCLUDE the outfit worn in the photo as the character's fixed costume: "
             "top, bottom, and notable accessories (glasses, hat, scarf, etc.), with colors. "
             "EXCLUDE momentary states: barefoot/shoes, items held or carried, "
             "pose/posture, background/setting, lighting conditions, facial expression. "
-            "Output JSON only, with these exact keys (use null if not visible):\n"
+            "Output JSON only, with these exact keys (use null if not visible/applicable):\n"
             "{\n"
+            '  "is_person": true | false,\n'
             '  "gender": "male" | "female" | "androgynous",\n'
             '  "age_group": "child" | "teen" | "young_adult" | "adult" | "middle_aged" | "elderly",\n'
             '  "hair_style": "short" | "medium" | "long" | "ponytail" | "twin_tails" | "bob" | "curly" | "buzz" | "bald",\n'

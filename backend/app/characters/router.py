@@ -239,11 +239,24 @@ def _planning_character(episode: Episode | None, ref_key: str) -> dict | None:
     return None
 
 
-def _is_animal_for(character: Character, db: Session) -> bool:
-    """동물 캐릭터 판정 — 게이트1 판정 규칙(_is_animal_character)과 통일.
+_MASCOT_KEYWORDS = {"마스코트", "캐릭터", "로고", "인형", "mascot", "character", "logo"}
 
-    기획 인물의 gender가 "기타"가 아니면(남/여) 동물 아님.
+def _is_animal_for(character: Character, db: Session) -> bool:
+    """동물/마스코트/캐릭터 판정.
+
+    1. 사진 캐릭터: description에 마스코트/동물 키워드 → True
+    2. 일반: 게이트1 판정 규칙 폴백
     """
+    # 사진 캐릭터: description/detail_notes에 마스코트·동물 키워드
+    if character.is_photo_real:
+        desc = ((character.description or "") + " " + (character.detail_notes or "")).lower()
+        for kw in _MASCOT_KEYWORDS:
+            if kw in desc:
+                return True
+        # 동물 키워드도 체크
+        if _is_animal_character({"name": character.name, "description": desc}):
+            return True
+        return False
     episode = db.query(Episode).filter(Episode.id == character.episode_id).first()
     pc = _planning_character(episode, character.ref_key)
     if pc:
@@ -596,6 +609,12 @@ async def upload_character_photos(
         character.appearance_en = extracted["appearance_en"]
         db.commit()
 
+    # 사진 분석에서 사람이 아닌 경우 → is_animal 플래그 (응답용, DB 저장 아님)
+    _detected_animal = False
+    if is_photo_real and not is_animal and extracted.get("is_person") is False:
+        _detected_animal = True
+        is_animal = True  # 이후 로직에서도 반영
+
     # 사진 캐릭터: appearance_en 저장
     if is_photo_real and not is_animal:
         if extracted.get("appearance_en"):
@@ -623,6 +642,7 @@ async def upload_character_photos(
         "id": character.id,
         "reference_photos": urls,
         "is_photo_real": character.is_photo_real,
+        "is_animal": _detected_animal or is_animal,
         "consent_given": character.consent_given,
         "appearance_en": character.appearance_en,
         "extracted": extracted,

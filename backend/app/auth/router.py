@@ -9,6 +9,7 @@ from app.auth.jwt import create_access_token
 from app.auth.oauth import EXCHANGE_HANDLERS
 from app.users.models import User
 from app.packets.service import grant_packets
+from app.social.service import notify
 
 logger = logging.getLogger(__name__)
 
@@ -63,9 +64,16 @@ async def oauth_callback(
         db.add(user)
         db.commit()
         db.refresh(user)
-        # 환영 패킷 3개 지급
+        # 환영 패킷 3개 지급 + 알림
         try:
             grant_packets(user.id, 3, db)
+            notify(
+                db, user.id,
+                type="welcome",
+                title="환영 패킷 3개를 드렸어요",
+                body="한 컷 광고를 하나 만들어 보세요",
+                link="/my",
+            )
             db.commit()
         except Exception:
             logger.exception("환영 패킷 지급 실패: user_id=%s", user.id)
