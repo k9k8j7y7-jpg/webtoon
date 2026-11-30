@@ -269,7 +269,10 @@ export default function Gate2Script({ projectId, episodeId, onRefresh, readOnly 
         const lastScene = script.scenes?.[script.scenes.length - 1];
         const lastCut = lastScene?.cuts?.[lastScene.cuts.length - 1];
         const headDialogue = lastCut?.dialogue?.find(d => d.bubble_style === 'headcopy') || lastCut?.dialogue?.find(d => d.type === 'speech');
+        const subDialogue = lastCut?.dialogue?.find(d => d.bubble_style === 'box' && d.type === 'narration');
         const headWords = headDialogue?.text ? headDialogue.text.split(/\s+/).filter(Boolean) : [];
+        const subWords = subDialogue?.text ? subDialogue.text.split(/\s+/).filter(Boolean) : [];
+        const allWords = [...new Set([...headWords, ...subWords])];
         const saveCopyDesign = (next) => {
           setCopyDesign(next);
           api.put(`/projects/${projectId}/episodes/${episodeId}/idea-brief/selection`, {
@@ -306,10 +309,10 @@ export default function Gate2Script({ projectId, episodeId, onRefresh, readOnly 
                 >{p.label}</button>
               ))}
             </div>
-            {headWords.length > 0 && (
+            {allWords.length > 0 && (
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-zinc-400 dark:text-zinc-500 shrink-0">강조</span>
-                {headWords.map(w => (
+                {allWords.map(w => (
                   <button key={w}
                     onClick={() => saveCopyDesign({ ...copyDesign, emphasis: copyDesign.emphasis === w ? null : w })}
                     className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
@@ -319,6 +322,16 @@ export default function Gate2Script({ projectId, episodeId, onRefresh, readOnly 
                     }`}
                   >{w}</button>
                 ))}
+                <input
+                  type="text"
+                  placeholder="직접 입력"
+                  className="w-20 px-2 py-1 text-xs rounded-full border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-zinc-400"
+                  value={copyDesign.emphasis && !allWords.includes(copyDesign.emphasis) ? copyDesign.emphasis : ''}
+                  onChange={e => {
+                    const v = e.target.value.trim();
+                    saveCopyDesign({ ...copyDesign, emphasis: v || null });
+                  }}
+                />
                 <span className="text-[10px] text-zinc-400 dark:text-zinc-500">비워두면 AI가 골라요</span>
               </div>
             )}

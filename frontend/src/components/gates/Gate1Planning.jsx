@@ -1066,6 +1066,8 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
                     { key: 'bottom', label: '하단' },
                   ];
                   const headWords = headcopy.text ? headcopy.text.split(/\s+/).filter(Boolean) : [];
+                  const subWords = subcopy?.text ? subcopy.text.split(/\s+/).filter(Boolean) : [];
+                  const allWords = [...new Set([...headWords, ...subWords])];
                   const saveCopyDesign = (next) => {
                     setCopyDesign(next);
                     api.put(`/projects/${projectId}/episodes/${episodeId}/idea-brief/selection`, {
@@ -1105,10 +1107,10 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
                         ))}
                       </div>
                       {/* 강조 단어 */}
-                      {headWords.length > 0 && (
+                      {allWords.length > 0 && (
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs text-zinc-400 dark:text-zinc-500 shrink-0">강조</span>
-                          {headWords.map(w => (
+                          {allWords.map(w => (
                             <button key={w}
                               onClick={() => saveCopyDesign({ ...copyDesign, emphasis: copyDesign.emphasis === w ? null : w })}
                               className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
@@ -1118,6 +1120,16 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
                               }`}
                             >{w}</button>
                           ))}
+                          <input
+                            type="text"
+                            placeholder="직접 입력"
+                            className="w-20 px-2 py-1 text-xs rounded-full border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-zinc-400"
+                            value={copyDesign.emphasis && !allWords.includes(copyDesign.emphasis) ? copyDesign.emphasis : ''}
+                            onChange={e => {
+                              const v = e.target.value.trim();
+                              saveCopyDesign({ ...copyDesign, emphasis: v || null });
+                            }}
+                          />
                           <span className="text-[10px] text-zinc-400 dark:text-zinc-500">비워두면 AI가 골라요</span>
                         </div>
                       )}

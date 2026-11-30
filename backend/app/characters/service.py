@@ -367,7 +367,9 @@ async def extract_appearance_from_photos(
             '  "hair_color": "black" | "brown" | "blonde" | "red" | "white" | "silver" | "blue" | "pink" | "purple" | "green",\n'
             '  "body_type": "slim" | "average" | "athletic" | "chubby" | "large" | "petite",\n'
             '  "mood": "bright" | "calm" | "cold" | "warm" | "mysterious" | "tough" | "cute" | "elegant",\n'
-            '  "extra_notes": "한국어로, 위 필드에 없는 고정 외형 특징 (예: 검은 뿔테 안경, 왼쪽 볼 점, 하늘색 스카프)"\n'
+            '  "extra_notes": "한국어로, 위 필드에 없는 고정 외형 특징 (예: 검은 뿔테 안경, 왼쪽 볼 점, 하늘색 스카프)",\n'
+            '  "appearance_ko": "한국어 외형 한 줄 요약 (예: 단발 갈색 머리, 마른 체형, 밝은 분위기, 검은 뿔테 안경)",\n'
+            '  "appearance_en": "English one-line appearance summary, max 80 chars"\n'
             "}"
         )
 

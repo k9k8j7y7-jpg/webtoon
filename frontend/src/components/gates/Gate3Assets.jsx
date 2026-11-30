@@ -359,7 +359,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     const n = targets.length;
     if (n === 0) {
       setToast(photoRealCount > 0
-        ? `만들 캐릭터 시트가 없어요 (실사 캐릭터 ${photoRealCount}명 제외)`
+        ? `만들 캐릭터 시트가 없어요 (사진 캐릭터 ${photoRealCount}명 제외)`
         : '만들 캐릭터 시트가 없어요');
       setTimeout(() => setToast(''), 4000);
       return;
@@ -530,7 +530,9 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
         if (ext.hair_color) updateCharField('hair_color', ext.hair_color);
         if (ext.body_type) updateCharField('body_type', ext.body_type);
         if (ext.mood) updateCharField('mood', ext.mood);
-        if (ext.extra_notes) updateCharField('detail_notes', ext.extra_notes);
+        // 한글 외형 요약 → 고정 외형 메모
+        if (ext.appearance_ko) updateCharField('detail_notes', ext.appearance_ko);
+        else if (ext.extra_notes) updateCharField('detail_notes', ext.extra_notes);
       }
       // appearance_en 갱신 (백엔드에서 조립)
       if (data.appearance_en) updateCharField('appearance_en', data.appearance_en);
@@ -1765,14 +1767,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                       </div>
                     )}
 
-                    {/* 사진 캐릭터 외형 분석 결과 (한글) */}
-                    {editingChar.is_photo_real && editingChar.appearance_en && (
-                      <div className="px-3 py-2 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 rounded-lg">
-                        <p className="text-[10px] font-bold text-blue-500 dark:text-blue-400 mb-1">외형 분석 결과</p>
-                        <p className="text-xs text-ink-black dark:text-white">{editingChar.appearance_en}</p>
-                      </div>
-                    )}
-                    {/* 사람 캐릭터: 구조화 필드 (사진 캐릭터도 분석 결과 표시) */}
+                    {/* 사람 캐릭터: 구조화 필드 (사진 캐릭터도 분석 결과 한글 표시) */}
                     {!editingChar.is_animal && (
                     <div className="grid grid-cols-2 gap-2">
                       <div>
@@ -1918,11 +1913,11 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                   </div>
                 )}
 
-                {/* 실사 캐릭터: 사진 미업로드 안내 */}
+                {/* 사진 캐릭터: 사진 미업로드 안내 */}
                 {c.is_photo_real && (!c.reference_photos || c.reference_photos.length === 0) && (
                   <div className="mt-2 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
                     <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                      사진 없음 — 실사 추가 미완료. 카드를 눌러 동의 체크 후 사진을 업로드하세요.
+                      사진 없음 — 카드를 눌러 동의 체크 후 사진을 업로드하세요.
                     </p>
                   </div>
                 )}
@@ -1972,8 +1967,8 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
           hasStyle && (
             <p className="text-sm font-bold text-gray-400 dark:text-zinc-500">
               {scriptChars.length > 0
-                ? `대본 등장인물(${scriptChars.map((sc) => sc.name || sc.ref_key).join(', ')})의 모습을 정해주세요 — 불러오기 / 자동 생성 / 실사 사진`
-                : '대본 등장인물의 모습을 정해주세요 — 불러오기 / 자동 생성 / 실사 사진'}
+                ? `대본 등장인물(${scriptChars.map((sc) => sc.name || sc.ref_key).join(', ')})의 모습을 정해주세요 — 불러오기 / 자동 생성 / 사진`
+                : '대본 등장인물의 모습을 정해주세요 — 불러오기 / 자동 생성 / 사진'}
             </p>
           )
         )}
@@ -2395,7 +2390,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                           </div>
                           <div className="flex items-center justify-center gap-1 flex-wrap mt-0.5">
                             {c.is_photo_real && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">실사</span>
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400">사진</span>
                             )}
                             {c.is_preset && (
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">프리셋</span>
