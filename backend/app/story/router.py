@@ -101,7 +101,7 @@ async def update_idea_brief_selection(
         ib["copy_design"] = {
             "font": cd.get("font", "handwritten") if cd.get("font") in ("handwritten", "bold_gothic", "clean_gothic") else "handwritten",
             "position": cd.get("position", "auto") if cd.get("position") in ("auto", "top", "bottom") else "auto",
-            "emphasis": cd.get("emphasis") or None,
+            "emphasis": cd.get("emphasis") if cd.get("emphasis") else [],
         }
     # 제품 정보 (브리프 폼에서 입력)
     if "product_name" in body:
@@ -132,6 +132,11 @@ async def update_idea_brief_selection(
                 }
             else:
                 ib["onecut_device"] = None
+    # 참고 광고 캐릭터 제안·ref_brief (AdBriefForm에서 전달)
+    if "character_suggestion" in body:
+        ib["character_suggestion"] = body["character_suggestion"]
+    if "ref_brief" in body:
+        ib["ref_brief"] = body["ref_brief"]
     # 제품 팔레트 (analyze 결과에서 프론트가 전달)
     if "product_palette" in body:
         ib["product_palette"] = body["product_palette"]

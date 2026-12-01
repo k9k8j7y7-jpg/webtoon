@@ -34,7 +34,7 @@ def build_copy_clause(
     design = copy_design or {}
     font = design.get("font", "handwritten")
     position = design.get("position", "auto")
-    emphasis = design.get("emphasis")  # 단어 or None
+    emphasis = design.get("emphasis")  # 배열 or 문자열 or None
 
     parts = []
 
@@ -57,9 +57,15 @@ def build_copy_clause(
     pos_style = _POSITION_STYLES.get(position, _POSITION_STYLES["auto"])
     parts.append(pos_style)
 
-    # 강조 단어
+    # 강조 단어 (배열 또는 단일 문자열)
     if emphasis:
-        parts.append(f"Emphasize the word '{emphasis}' with an accent color")
+        words = emphasis if isinstance(emphasis, list) else [emphasis]
+        words = [w for w in words if w]
+        if words:
+            joined = "' and '".join(words)
+            parts.append(f"Emphasize the word(s) '{joined}' with an accent color")
+        else:
+            parts.append("You may accent one key word with a contrasting color")
     else:
         parts.append("You may accent one key word with a contrasting color")
 

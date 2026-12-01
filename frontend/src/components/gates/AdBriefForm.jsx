@@ -4,8 +4,22 @@
  */
 import { useState, useEffect } from 'react';
 import api from '../../api/client';
-import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2 } from 'lucide-react';
 import { AD_PURPOSES, AD_MOODS, styleKo } from '../../utils/adBriefLabels';
+
+// ref_brief API 응답 → 폼 state 매핑
+const _PURPOSE_MAP = { product: 'product_ad', brand: 'brand_promo', sns: 'sns_content', event: 'event_promo', info: 'info_delivery', meme: 'meme_parody' };
+const _MOOD_MAP = { premium: 'premium', webtoon: 'webtoon', humor: 'humor', emotion: 'emotional', realistic: 'photo_real' };
+const _CHAR_TYPE_LABEL = { mascot: '마스코트가 있으면 준비 단계에서 사진·이미지로 캐릭터 만들기에 올리세요 (무료)', photo_real: '실사 모델 사진 1장(정면) 준비하세요', webtoon: '준비에서 프리셋 또는 자동 생성(2패킷)' };
+
+// product_name_hint에 실제 브랜드명이 들어올 경우 → 범용 자리표시로 치환
+const _sanitizeHint = (hint) => {
+  if (!hint) return null;
+  // 이미 자리표시면 그대로
+  if (/^\(.+\)$/.test(hint.trim())) return hint;
+  // 그 외 → "(가게 이름)"
+  return '(가게 이름)';
+};
 
 const COPY_DIRECTIONS = [
   { key: 'shorter', label: '더 짧게' },
@@ -74,6 +88,14 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
     setCustomCuts(cutRule.chips.includes(clamped) ? '' : String(clamped));
   };
 
+  // ── 참고 광고 ──
+  const [refAnalyzing, setRefAnalyzing] = useState(false);
+  const [refResult, setRefResult] = useState(null);       // API 응답 전체
+  const [refError, setRefError] = useState('');
+  const [refRemaining, setRefRemaining] = useState(null);  // 오늘 남은 횟수
+  const [refPanelOpen, setRefPanelOpen] = useState(true);
+  const [refCopyToggle, setRefCopyToggle] = useState(true); // "이 카피 구조로" 토글
+
   // placeholder 로테이션
   const [phIdx, setPhIdx] = useState(0);
   useEffect(() => {
@@ -116,18 +138,77 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
     }
   }, [episodeId]);
 
+  // ── 참고 광고 업로드 ──
+  const handleRefUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    setRefAnalyzing(true);
+    setRefError('');
+    setRefResult(null);
+    try {
+      const form = new FormData();
+      form.append('image', file);
+      form.append('track', purpose.replace('_ad', '').replace('brand_series', 'series'));
+      form.append('episode_id', String(episodeId));
+      const { data } = await api.post('/ad/ref-brief', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setRefResult(data);
+      setRefRemaining(data.remaining_today);
+      setRefPanelOpen(true);
+      setRefCopyToggle(true);
+
+      // 프리필
+      const p = _PURPOSE_MAP[data.ad_purpose];
+      if (p) setAdPurpose(p);
+      const m = _MOOD_MAP[data.mood];
+      if (m) setMood(m);
+      if (data.message) setKeyMessage(data.message);
+      if (data.product_features_hint) setProductInfo(data.product_features_hint);
+      if (data.target) { setTarget(data.target); if (!showExtras) setShowExtras(true); }
+
+      // character_suggestion·ref_brief를 즉시 idea_brief에 저장 (Gate3에서 참조)
+      try {
+        const patch = {};
+        if (data.character_suggestion) patch.character_suggestion = data.character_suggestion;
+        if (data.copy_candidates || data.excluded) patch.ref_brief = { copy_candidates: data.copy_candidates, copy_design: data.copy_design, aspect: data.aspect, excluded: data.excluded };
+        if (Object.keys(patch).length) {
+          await api.put(`/projects/${projectId}/episodes/${episodeId}/idea-brief/selection`, patch);
+        }
+      } catch { /* 저장 실패해도 프리필은 유지 */ }
+    } catch (err) {
+      const detail = err.response?.data?.detail || '참고 광고를 읽지 못했어요';
+      setRefError(detail);
+      if (err.response?.status === 429) setRefRemaining(0);
+    } finally {
+      setRefAnalyzing(false);
+    }
+  };
+
   const handleGenerate = async () => {
     if (!keyMessage.trim()) return;
     setGenerating(true);
     setError('');
     try {
+      const extras = {};
+      if (brandColors) extras.brand_colors = brandColors;
+      if (avoid) extras.avoid = avoid;
+      if (refResult && refCopyToggle) {
+        extras.ref_structure = {
+          message: refResult.message,
+          copy_candidates: refResult.copy_candidates,
+          copy_design: refResult.copy_design,
+          aspect: refResult.aspect,
+        };
+      }
       const { data } = await api.post(`/projects/${projectId}/episodes/${episodeId}/ad-brief`, {
         ad_purpose: adPurpose,
         key_message: keyMessage.trim(),
         mood,
         target_audience: target.trim(),
         cta: cta.trim(),
-        extras: (brandColors || avoid) ? { brand_colors: brandColors, avoid } : null,
+        extras: Object.keys(extras).length ? extras : null,
       });
       setBriefResult(data);
       setSelectedCopy(0);
@@ -205,11 +286,132 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
       episodeTopic: episodeTopic.trim(),
       visualPointsSelected: vpChecked,
       targetCuts: cutRule ? targetCuts : undefined,
+      characterSuggestion: refResult?.character_suggestion || undefined,
+      refBrief: refResult ? { copy_candidates: refResult.copy_candidates, copy_design: refResult.copy_design, aspect: refResult.aspect, excluded: refResult.excluded } : undefined,
     });
   };
 
   return (
     <div className="space-y-4">
+      {/* ── 참고 광고로 시작하기 ── */}
+      <div className="glass-card p-4 space-y-3">
+        {!refResult ? (
+          <>
+            <div className="flex items-start gap-3">
+              <Camera size={20} className="text-cyan-500 mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <p className="text-sm font-bold text-ink-black dark:text-white">참고 광고로 시작하기</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">광고 캡처 한 장 올리면 브리프를 채워드려요 (무료{refRemaining != null ? ` · 오늘 ${refRemaining}번 남음` : ' · 오늘 5번'})</p>
+              </div>
+            </div>
+            {refAnalyzing ? (
+              <div className="flex items-center gap-2 px-3 py-2 bg-cyan-50 dark:bg-cyan-900/20 rounded-xl text-xs font-bold text-cyan-600 dark:text-cyan-400">
+                <Loader2 size={14} className="animate-spin" /> 읽는 중 · 15~20초
+              </div>
+            ) : (
+              <>
+                <label className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer transition-colors ${
+                  refRemaining === 0
+                    ? 'bg-gray-100 dark:bg-zinc-800 text-gray-400 cursor-not-allowed'
+                    : 'bg-cyan-500 text-white hover:bg-cyan-600'
+                }`}>
+                  <Camera size={14} />
+                  이미지 올리기
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                    onChange={handleRefUpload} disabled={refRemaining === 0} />
+                </label>
+                <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center">참고 광고의 브랜드명·로고·문구는 빼고 구도와 분위기만 가져와요</p>
+              </>
+            )}
+            {refError && <p className="text-xs text-red-500 dark:text-red-400 font-bold text-center">{refError}</p>}
+          </>
+        ) : (
+          /* 성공: 요약 + 접힘 가능한 제안 패널 */
+          <>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Camera size={16} className="text-cyan-500" />
+                <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">참고 광고 반영됨</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => { setRefResult(null); setRefError(''); }}
+                  className="text-[10px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">다시 올리기</button>
+                <button onClick={() => setRefPanelOpen(!refPanelOpen)}>
+                  {refPanelOpen ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
+                </button>
+              </div>
+            </div>
+            {refPanelOpen && (
+              <div className="space-y-3">
+                {/* 추천 트랙 */}
+                {refResult.recommended_track && (() => {
+                  const trackMap = { onecut: 'onecut_ad', instatoon: 'instatoon_ad', series: 'brand_series', detail: 'detail' };
+                  const recPurpose = trackMap[refResult.recommended_track];
+                  const trackLabel = { onecut: '한 컷', instatoon: '인스타툰', series: '연재툰', detail: '상세페이지' }[refResult.recommended_track];
+                  if (recPurpose && recPurpose !== purpose) {
+                    return (
+                      <div className="px-3 py-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-xl text-xs font-bold text-blue-600 dark:text-blue-400">
+                        이 광고는 <strong>{trackLabel}</strong>이 더 맞아요 · {refResult.track_reason}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+
+                {/* 캐릭터 제안 */}
+                {refResult.character_suggestion?.type && (
+                  <div className="px-3 py-2 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-700 rounded-xl text-xs">
+                    <span className="font-bold text-purple-600 dark:text-purple-400">캐릭터 제안</span>
+                    <p className="text-purple-500 dark:text-purple-400 mt-0.5">
+                      {_CHAR_TYPE_LABEL[refResult.character_suggestion.type] || refResult.character_suggestion.note}
+                    </p>
+                  </div>
+                )}
+
+                {/* 설명 장치 */}
+                {refResult.explain_device?.on && (
+                  <div className="px-3 py-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 rounded-xl text-xs font-bold text-green-600 dark:text-green-400">
+                    설명 장치 추천: {refResult.explain_device.type || '켜짐'} · {refResult.explain_device.reason}
+                  </div>
+                )}
+
+                {/* 카피 후보 */}
+                {refResult.copy_candidates?.filter(c => c.head).length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">참고 카피 구조</span>
+                      <label className="flex items-center gap-1 text-[10px] text-gray-400">
+                        <input type="checkbox" checked={refCopyToggle} onChange={e => setRefCopyToggle(e.target.checked)}
+                          className="w-3 h-3 accent-amber-500" />
+                        이 카피 구조로
+                      </label>
+                    </div>
+                    {refResult.copy_candidates.filter(c => c.head).map((c, i) => (
+                      <div key={i} className="px-3 py-1.5 bg-gray-50 dark:bg-zinc-800 rounded-lg text-xs">
+                        <span className="font-bold text-ink-black dark:text-white">{c.head}</span>
+                        {c.sub && <span className="text-gray-500 dark:text-gray-400"> / {c.sub}</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* 뺀 것 */}
+                {refResult.excluded?.length > 0 && (
+                  <div>
+                    <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400 block mb-1">뺀 것</span>
+                    <div className="flex flex-wrap gap-1">
+                      {refResult.excluded.map((ex, i) => (
+                        <span key={i} className="px-2 py-0.5 bg-gray-100 dark:bg-zinc-800 text-gray-500 dark:text-gray-400 text-[10px] rounded-full">{ex}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
       {/* ── 브리프 입력 ── */}
       <div className="glass-card p-5 space-y-4">
         <h3 className="text-base font-bold font-serif text-ink-black dark:text-white flex items-center gap-2">
@@ -310,7 +512,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         <div className="space-y-2">
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 block">제품</label>
           <input type="text" value={productName} onChange={e => setProductName(e.target.value)}
-            placeholder="제품명 (예: 밀본 스칼프 오일)"
+            placeholder={_sanitizeHint(refResult?.product_name_hint) || "제품명 (예: 밀본 스칼프 오일)"}
             className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:border-amber-400" />
           <textarea value={productInfo} onChange={e => setProductInfo(e.target.value)}
             placeholder="제품 특징·활용법 (상세페이지 문구를 붙여 넣어도 돼요)"

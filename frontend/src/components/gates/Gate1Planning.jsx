@@ -83,7 +83,13 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
   const [adScriptGenerating, setAdScriptGenerating] = useState(false);
   const [adScriptHighlight, setAdScriptHighlight] = useState(false);
   // 카피 디자인 (onecut_ad 전용)
-  const [copyDesign, setCopyDesign] = useState(() => gateStatus?.idea_brief?.copy_design || { font: 'handwritten', position: 'auto', emphasis: null });
+  const [copyDesign, setCopyDesign] = useState(() => {
+    const cd = gateStatus?.idea_brief?.copy_design || { font: 'handwritten', position: 'auto', emphasis: [] };
+    // 하위호환: emphasis가 문자열이면 배열로
+    if (cd.emphasis && !Array.isArray(cd.emphasis)) cd.emphasis = [cd.emphasis];
+    if (!cd.emphasis) cd.emphasis = [];
+    return cd;
+  });
   // 설명 장치 (onecut_ad 전용)
   // 기본 OFF: 제품 없거나 제품 특징 비었거나 목적이 SNS콘텐츠·이벤트·정보전달·밈
   const _DEVICE_OFF_PURPOSES = new Set(['sns_content', 'event_promo', 'info_delivery', 'meme_parody']);
@@ -870,7 +876,7 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
           episodeId={episodeId}
           gateStatus={gateStatus}
           scriptGenerating={adScriptGenerating}
-          onBriefDone={async ({ selectedCopy, selectedScene, briefResult, productName: pName, productInfo: pInfo, productInfoWeb: pInfoWeb, episodeTopic, visualPointsSelected, targetCuts }) => {
+          onBriefDone={async ({ selectedCopy, selectedScene, briefResult, productName: pName, productInfo: pInfo, productInfoWeb: pInfoWeb, episodeTopic, visualPointsSelected, targetCuts, characterSuggestion, refBrief }) => {
             setAdScriptGenerating(true);
             try {
               const currentGate = gateStatus?.current_gate || 1;
@@ -884,6 +890,8 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
               if (episodeTopic !== undefined) ib.episode_topic = episodeTopic;
               if (visualPointsSelected) ib.visual_points_selected = visualPointsSelected;
               if (targetCuts) ib.target_cuts = targetCuts;
+              if (characterSuggestion) ib.character_suggestion = characterSuggestion;
+              if (refBrief) ib.ref_brief = refBrief;
               await api.put(`/projects/${projectId}/episodes/${episodeId}/idea-brief/selection`, ib);
 
               // 2) gate 1 승인 — 광고 3종은 이야기형 POST /planning 금지 (idea-brief/selection이 모델·기획안 설정)
@@ -1106,31 +1114,33 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
                           >{p.label}</button>
                         ))}
                       </div>
-                      {/* 강조 단어 */}
+                      {/* 강조 단어 (최대 2개) */}
                       {allWords.length > 0 && (
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs text-zinc-400 dark:text-zinc-500 shrink-0">강조</span>
-                          {allWords.map(w => (
-                            <button key={w}
-                              onClick={() => saveCopyDesign({ ...copyDesign, emphasis: copyDesign.emphasis === w ? null : w })}
-                              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                                copyDesign.emphasis === w
-                                  ? 'bg-rose-500 text-white'
-                                  : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-600'
-                              }`}
-                            >{w}</button>
-                          ))}
-                          <input
-                            type="text"
-                            placeholder="직접 입력"
-                            className="w-20 px-2 py-1 text-xs rounded-full border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-zinc-400"
-                            value={copyDesign.emphasis && !allWords.includes(copyDesign.emphasis) ? copyDesign.emphasis : ''}
-                            onChange={e => {
-                              const v = e.target.value.trim();
-                              saveCopyDesign({ ...copyDesign, emphasis: v || null });
-                            }}
-                          />
-                          <span className="text-[10px] text-zinc-400 dark:text-zinc-500">비워두면 AI가 골라요</span>
+                          {allWords.map(w => {
+                            const emp = copyDesign.emphasis || [];
+                            const isOn = emp.includes(w);
+                            return (
+                              <button key={w}
+                                onClick={() => {
+                                  if (isOn) {
+                                    saveCopyDesign({ ...copyDesign, emphasis: emp.filter(x => x !== w) });
+                                  } else if (emp.length >= 2) {
+                                    showToast('강조는 2개까지 선택할 수 있어요');
+                                  } else {
+                                    saveCopyDesign({ ...copyDesign, emphasis: [...emp, w] });
+                                  }
+                                }}
+                                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                                  isOn
+                                    ? 'bg-rose-500 text-white'
+                                    : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-600'
+                                }`}
+                              >{w}</button>
+                            );
+                          })}
+                          <span className="text-[10px] text-zinc-400 dark:text-zinc-500">최대 2개 · 비워두면 AI가 골라요</span>
                         </div>
                       )}
                     </div>

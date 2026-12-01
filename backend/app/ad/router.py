@@ -122,7 +122,7 @@ async def analyze_ref_brief(
             filename=f"ref_brief_{len(ref_ads)}.{ext}",
             mime_type=mime,
         )
-        ref_entry = {"url": url, "analysis": {}, "follow_layout": False, "from_ref_brief": True}
+        ref_entry = {"url": url, "analysis": {}, "follow_layout": True, "from_ref_brief": True}
         ref_ads.append(ref_entry)
         gate_status["reference_ads"] = ref_ads
         episode.gate_status = gate_status

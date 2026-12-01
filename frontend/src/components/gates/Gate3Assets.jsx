@@ -336,8 +336,9 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     // 스타일이 이미 선택되어 있으면 스킵
     if (styles?.preset_key) return;
     const recommended = gateStatus?.idea_brief?.recommended_style;
+    const charType = gateStatus?.idea_brief?.character_suggestion?.type;
     const mood = gateStatus?.idea_brief?.ad_brief_result?.mood || gateStatus?.idea_brief?.mood;
-    const mapped = recommended || (mood && MOOD_STYLE_MAP[mood]) || 'korean_webtoon';
+    const mapped = charType === 'mascot' ? 'sd_gag' : (recommended || (mood && MOOD_STYLE_MAP[mood]) || 'korean_webtoon');
     api.put(`/projects/${projectId}/episodes/${episodeId}/style`, { preset_key: mapped })
       .then(({ data }) => setStyles(data))
       .catch(() => {});
@@ -1234,11 +1235,14 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
           <div className="space-y-3">
             {refAds.map((ad, idx) => (
               <div key={idx} className="border-2 border-border dark:border-zinc-700 rounded-xl p-3 bg-white/50 dark:bg-zinc-800/50">
+                {ad.from_ref_brief && (
+                  <span className="inline-block mb-2 px-2 py-0.5 text-[10px] font-bold rounded-full bg-cyan-50 dark:bg-cyan-900/20 text-cyan-600 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-700">브리프에서 가져온 참고 광고</span>
+                )}
                 <div className="flex items-start gap-3">
-                  {ad.image_url && (
-                    <img src={imageUrl(ad.image_url)} alt="참고 광고"
+                  {(ad.url || ad.image_url) && (
+                    <img src={imageUrl(ad.url || ad.image_url)} alt="참고 광고"
                       className="w-16 h-20 object-cover rounded-lg border border-border dark:border-zinc-700 cursor-pointer flex-shrink-0"
-                      onClick={() => setLightbox({ url: imageUrl(ad.image_url), label: '참고 광고' })} />
+                      onClick={() => setLightbox({ url: imageUrl(ad.url || ad.image_url), label: '참고 광고' })} />
                   )}
                   <div className="flex-1 min-w-0">
                     {ad.analysis && (
@@ -1509,13 +1513,44 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
           <h2 className="text-lg font-bold font-serif text-ink-black dark:text-white flex items-center gap-2 mb-3">
             <Users size={20} className="text-purple-500" /> 캐릭터 시트
           </h2>
+          {/* 참고 광고 캐릭터 제안 배너 */}
+          {gateStatus?.idea_brief?.character_suggestion?.type && !hasCharacters && (() => {
+            const ct = gateStatus.idea_brief.character_suggestion.type;
+            const isReal = ct === 'mascot' || ct === 'photo_real';
+            return (
+              <div className="mb-3 px-3 py-2.5 bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-200 dark:border-cyan-700 rounded-xl text-xs text-cyan-600 dark:text-cyan-400 space-y-2">
+                <div>
+                  <span className="font-bold">참고 광고 제안:</span>{' '}
+                  {ct === 'mascot' && '마스코트가 있으면 사진·이미지로 올리세요 (무료)'}
+                  {ct === 'photo_real' && '실사 모델 사진 1장(정면) 준비하세요 (무료)'}
+                  {ct === 'webtoon' && '자동 생성 또는 프리셋에서 골라보세요 (2패킷)'}
+                </div>
+                {isReal ? (
+                  <button
+                    onClick={() => {
+                      if (scriptChars.length === 1) addRealCharacter(scriptChars[0].ref_key);
+                      else setShowRealPicker(v => !v);
+                    }}
+                    disabled={!!job || scriptChars.length === 0}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-cyan-500 rounded-full hover:bg-cyan-600 disabled:opacity-50 transition-colors"
+                  ><Camera size={12} /> 사진·이미지로 캐릭터 만들기</button>
+                ) : (
+                  <button
+                    onClick={generateCharacters}
+                    disabled={!!job || !hasStyle}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-cyan-500 rounded-full hover:bg-cyan-600 disabled:opacity-50 transition-colors"
+                  ><Sparkles size={12} /> 자동 생성</button>
+                )}
+              </div>
+            );
+          })()}
           <div className="flex flex-col gap-2">
             {purpose === 'brand_series' ? (<>
               {/* brand_series: 지난 화 모델 / 저장된 캐릭터에서 고르기 / 새로 만들기 */}
               {!hasCharacters && !isReadOnly && /^episode \d+$/.test(gateStatus?.idea_brief?.prefilled_from || '') && (
                 <button onClick={linkPreviousCharacters} disabled={!!job}
                   className="flex items-center justify-center gap-1.5 w-full h-12 px-4 neon-btn !rounded-full text-xs font-bold disabled:opacity-50">
-                  <Users size={12} /> 지난 화 모델 그대로 쓰기 (0패킷)
+                  <Users size={12} /> 지난 화 모델 그대로 쓰기 (무료)
                 </button>
               )}
               <button onClick={openPicker} disabled={!!job}
@@ -1552,7 +1587,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                 disabled={!!job || scriptChars.length === 0}
                 className="flex items-center justify-center gap-1.5 w-full h-12 px-4 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-full transition-colors disabled:opacity-50"
               >
-                <Camera size={12} /> 사진·이미지로 캐릭터 만들기 (패킷 0)
+                <Camera size={12} /> 사진·이미지로 캐릭터 만들기 (무료)
               </button>
               {showRealPicker && (
                 <div className="absolute right-0 mt-1 z-20 min-w-[180px] p-1 rounded-xl border border-border dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg">
