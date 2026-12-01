@@ -121,6 +121,21 @@ async def generate_ad_brief(
     if reference_analysis:
         prompt_parts.append(f"참고 광고 분석: {reference_analysis}")
     if extras:
+        if extras.get("ref_structure"):
+            rs = extras["ref_structure"]
+            lines = ["참고 구조 (참고 광고에서 추출한 구조를 참고하되 문구는 새로 쓴다):"]
+            if rs.get("message"):
+                lines.append(f"  장면 묘사: {rs['message']}")
+            if rs.get("copy_candidates"):
+                cands = [f"'{c.get('head','')} / {c.get('sub','')}'" for c in rs["copy_candidates"] if c.get("head")]
+                if cands:
+                    lines.append(f"  카피 구조 참고: {', '.join(cands)}")
+            if rs.get("copy_design"):
+                cd = rs["copy_design"]
+                lines.append(f"  카피 디자인: 글씨체 {cd.get('font','auto')}, 위치 {cd.get('position','auto')}")
+            if rs.get("aspect"):
+                lines.append(f"  비율: {rs['aspect']}")
+            prompt_parts.append("\n".join(lines))
         if extras.get("brand_colors"):
             prompt_parts.append(f"브랜드 색: {extras['brand_colors']}")
         if extras.get("avoid"):

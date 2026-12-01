@@ -42,6 +42,7 @@ from app.motion.router import router as motion_router
 from app.quick.router import router as quick_router
 from app.myworks.router import router as myworks_router
 from app.detail.router import router as detail_router
+from app.ad.router import router as ad_router
 
 settings = get_settings()
 
@@ -90,6 +91,7 @@ app.include_router(motion_router, prefix=settings.API_V1_PREFIX)
 app.include_router(quick_router, prefix=settings.API_V1_PREFIX)
 app.include_router(myworks_router, prefix=settings.API_V1_PREFIX)
 app.include_router(detail_router, prefix=settings.API_V1_PREFIX)
+app.include_router(ad_router, prefix=settings.API_V1_PREFIX)
 
 
 import os

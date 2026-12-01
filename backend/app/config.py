@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     IMAGE_MODEL: str = "gemini-2.5-flash-image"
 
+    # Anthropic API (참고 광고 브리프)
+    ANTHROPIC_API_KEY: str = ""
+    REF_BRIEF_MODEL: str = "claude-sonnet-4-6"
+
     # OpenAI API
     OPENAI_API_KEY: str = ""
 
