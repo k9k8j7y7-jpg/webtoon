@@ -104,6 +104,9 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
   const [refPanelOpen, setRefPanelOpen] = useState(true);
   const [refCopyToggle, setRefCopyToggle] = useState(true); // "이 카피 구조로" 토글
 
+  // ref_brief → extra_lines 프리필 힌트
+  const [refExtraHint, setRefExtraHint] = useState('');
+
   // placeholder 로테이션
   const [phIdx, setPhIdx] = useState(0);
   useEffect(() => {
@@ -175,6 +178,19 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
       if (data.message) setKeyMessage(data.message);
       if (data.product_features_hint) setProductInfo(data.product_features_hint);
       if (data.target) { setTarget(data.target); if (!showExtras) setShowExtras(true); }
+
+      // extra_lines 프리필
+      if (data.extra_lines?.length) {
+        const MAX_LEN = { note: 20, caution: 20, cta: 14 };
+        const prefilled = data.extra_lines.slice(0, 3).map(el => {
+          const role = el.role || 'note';
+          const max = MAX_LEN[role] || 20;
+          const truncated = el.text?.length > max;
+          return { role, text: (el.text || '').slice(0, max), _truncated: truncated };
+        });
+        setExtraLines(prefilled.map(({ role, text }) => ({ role, text })));
+        setRefExtraHint(prefilled.some(p => p._truncated) ? '참고 광고의 작은 글자를 부연 문구에 넣었어요 · 일부 줄였어요' : '참고 광고의 작은 글자를 부연 문구에 넣었어요');
+      }
 
       // character_suggestion·ref_brief를 즉시 idea_brief에 저장 (Gate3에서 참조)
       try {
@@ -704,6 +720,14 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
           <div>
             <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-2 block">부연 문구 (선택)</label>
             <p className="text-[10px] text-gray-400 dark:text-gray-500 mb-2">작은 글씨로 그림 아래쪽에 들어가요. 글이 많으면 그림이 작아져요.</p>
+            {refExtraHint && (
+              <div className="flex items-center gap-1.5 mb-2">
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-cyan-50 dark:bg-cyan-900/20 text-cyan-600 dark:text-cyan-400 border border-cyan-200 dark:border-cyan-700">
+                  {refExtraHint}
+                </span>
+                <button onClick={() => setRefExtraHint('')} className="text-gray-400 hover:text-gray-600"><X size={12} /></button>
+              </div>
+            )}
             {/* 현재 추가된 줄 */}
             {extraLines.map((el, i) => {
               const rule = EXTRA_ROLES.find(r => r.role === el.role) || EXTRA_ROLES[0];

@@ -28,6 +28,7 @@ SYSTEM_PROMPT = """\
 ## 출력
 - 한국어, 해요체 아님(브리프 칸에 들어갈 서술체).
 - 참고 이미지에 글자가 있으면 읽어서 카피 구조만 참고.
+- message에서 따옴표로 글자 원문을 쓰지 않는다 — 글자가 있는 요소는 모양만 서술 (하단에 주황 리본 띠), 안에 뭐라고 적혔는지는 extra_lines로.
 - **반드시 아래 JSON 형식만 출력. 설명·마크다운 없이 JSON만.**
 
 ```json
@@ -45,9 +46,14 @@ SYSTEM_PROMPT = """\
   "character_suggestion": {"type": "mascot|photo_real|webtoon|none", "count": 1, "note": "한 줄"},
   "explain_device": {"on": false, "type": null, "reason": "한 줄"},
   "aspect": "1:1|4:5|9:16",
+  "extra_lines": [{"role": "note|caution|cta", "text": "..."}],
   "excluded": ["참고 광고에서 일부러 뺀 것"]
 }
 ```
+
+## extra_lines 규칙
+- 참고 광고의 헤드·서브 외 글자를 역할별로 분류 (note=부연 설명, caution=조건·주의, cta=행동 유도 버튼). 브랜드 고유 문구·수상/인증은 excluded에.
+- 최대 3개, 없으면 빈 배열 [].
 """
 
 USER_PROMPT = """\
@@ -72,6 +78,7 @@ USER_PROMPT = """\
   "copy_design": {"font": "handwriting", "position": "bottom", "emphasis": []},
   "character_suggestion": {"type": "mascot", "count": 1, "note": "마스코트가 있으면 사진·이미지로 등록(주인공 1), 나머지 동물은 장면 글로 조연"},
   "explain_device": {"on": false, "type": null, "reason": "제품 특징 설명 필요 없음"},
+  "extra_lines": [],
   "aspect": "1:1",
   "excluded": ["토실단 로고", "토실단 브랜드명"]
 }
@@ -84,7 +91,7 @@ USER_PROMPT = """\
   "recommended_track": "onecut",
   "track_reason": "이벤트 정보를 한 장에 담는 한 컷이 적합",
   "mood": "realistic",
-  "message": "운동하는 사람끼리 만나는 소개팅 앱 사전예약 이벤트. 헤드 '사전예약 이벤트', 서브 '100명 추첨 1개월 무료'. 운동복 입은 여성이 밝게 웃으며 덤벨을 든 모습, 주황·흰색 톤, 하단에 '사전예약은 프로필 링크에서' 리본, 가운데 큰 숫자 100 강조.",
+  "message": "운동하는 사람끼리 만나는 소개팅 앱 사전예약 이벤트. 헤드 '사전예약 이벤트', 서브 '100명 추첨 1개월 무료'. 운동복 입은 여성이 밝게 웃으며 덤벨을 든 모습, 주황·흰색 톤, 하단에 주황 리본 띠, 가운데 큰 숫자 100 강조.",
   "product_name_hint": "(앱 이름)",
   "product_features_hint": "운동하는 사람끼리 만나는 소개팅 앱, 사전예약 중",
   "target": "운동 좋아하는 2030 싱글",
@@ -96,6 +103,7 @@ USER_PROMPT = """\
   "copy_design": {"font": "bold", "position": "top", "emphasis": ["100명"]},
   "character_suggestion": {"type": "photo_real", "count": 1, "note": "실사 모델 사진 1명(운동복·정면) 권장, 커플 구성이면 연재툰(2명)"},
   "explain_device": {"on": false, "type": null, "reason": "제품 특징 설명 필요 없음"},
+  "extra_lines": [{"role": "cta", "text": "사전예약은 프로필 링크에서"}],
   "aspect": "4:5",
   "excluded": ["핏팅 로고", "핏팅 브랜드명", "사전예약 100명 수치", "프로필 링크 URL"]
 }

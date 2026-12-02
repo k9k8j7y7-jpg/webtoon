@@ -150,6 +150,10 @@ async def analyze_ref_brief(
             detail="참고 광고를 읽지 못했어요. 다른 캡처로 해 보세요",
         )
 
+    # ── extra_lines 하위호환 (이전 프롬프트에 없던 필드) ──
+    if "extra_lines" not in result:
+        result["extra_lines"] = []
+
     # ── 남은 횟수 재계산 (방금 성공 1회 반영) ──
     remaining_after = _remaining_today(db, current_user.id)
 
