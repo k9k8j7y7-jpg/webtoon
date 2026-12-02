@@ -137,6 +137,11 @@ async def update_idea_brief_selection(
         ib["character_suggestion"] = body["character_suggestion"]
     if "ref_brief" in body:
         ib["ref_brief"] = body["ref_brief"]
+    # 부연·CTA 줄 (copy.extra_lines)
+    if "copy" in body and isinstance(body["copy"], dict):
+        existing_copy = ib.get("copy", {}) if isinstance(ib.get("copy"), dict) else {}
+        existing_copy["extra_lines"] = body["copy"].get("extra_lines", [])
+        ib["copy"] = existing_copy
     # 제품 팔레트 (analyze 결과에서 프론트가 전달)
     if "product_palette" in body:
         ib["product_palette"] = body["product_palette"]

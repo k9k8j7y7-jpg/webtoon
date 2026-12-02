@@ -876,7 +876,7 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
           episodeId={episodeId}
           gateStatus={gateStatus}
           scriptGenerating={adScriptGenerating}
-          onBriefDone={async ({ selectedCopy, selectedScene, briefResult, productName: pName, productInfo: pInfo, productInfoWeb: pInfoWeb, episodeTopic, visualPointsSelected, targetCuts, characterSuggestion, refBrief }) => {
+          onBriefDone={async ({ selectedCopy, selectedScene, briefResult, productName: pName, productInfo: pInfo, productInfoWeb: pInfoWeb, episodeTopic, visualPointsSelected, targetCuts, characterSuggestion, refBrief, extraLines }) => {
             setAdScriptGenerating(true);
             try {
               const currentGate = gateStatus?.current_gate || 1;
@@ -892,6 +892,7 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
               if (targetCuts) ib.target_cuts = targetCuts;
               if (characterSuggestion) ib.character_suggestion = characterSuggestion;
               if (refBrief) ib.ref_brief = refBrief;
+              if (extraLines?.length) ib.copy = { extra_lines: extraLines };
               await api.put(`/projects/${projectId}/episodes/${episodeId}/idea-brief/selection`, ib);
 
               // 2) gate 1 승인 — 광고 3종은 이야기형 POST /planning 금지 (idea-brief/selection이 모델·기획안 설정)

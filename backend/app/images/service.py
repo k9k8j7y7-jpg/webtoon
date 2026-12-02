@@ -575,6 +575,13 @@ async def generate_cut_image(
             logger.info("Cut %s copy_clause: head='%s' sub='%s' hook=%s design=%s onecut_device=%s",
                         cut.cut_id, _copy_head, _copy_sub, _is_hook_cut, copy_design, _onecut_has_device)
 
+    # 5.6. 부연·CTA 줄 (extra_lines) — 카피가 렌더되는 컷에만
+    _extra_lines = []
+    if _should_copy_render and not _is_hook_cut:
+        ib_for_el = get_idea_brief(_ep_for_purpose.gate_status) or {}
+        _copy_obj = ib_for_el.get("copy", {})
+        _extra_lines = _copy_obj.get("extra_lines", []) if isinstance(_copy_obj, dict) else []
+
     prompt = build_cut_prompt(
         cut_spec=spec,
         character_descs=char_descs,
@@ -592,7 +599,9 @@ async def generate_cut_image(
         explain_labels=spec.get("labels") if _is_explain_cut else None,
         copy_head=_copy_head,
         copy_sub=_copy_sub,
+        extra_lines=_extra_lines if _extra_lines else None,
         user_note=user_note,
+        is_ad_track=_ep_purpose in ("onecut_ad", "instatoon_ad", "brand_series", "detail_page"),
     )
 
     # 6. 이미지 생성 (레퍼런스 주입 + 앵커링!)
@@ -609,7 +618,7 @@ async def generate_cut_image(
     _copy_retried = False
     if copy_clause and (_copy_head or _copy_sub):
         from app.prompts.copy_render import check_copy_text
-        _copy_check_result = check_copy_text(result.image_bytes, _copy_head, _copy_sub)
+        _copy_check_result = check_copy_text(result.image_bytes, _copy_head, _copy_sub, _extra_lines or None)
         logger.info("Cut %s copy_check: %s", cut.cut_id, _copy_check_result)
 
         _sub_ok = _copy_check_result.get("sub_ok", True) if _copy_sub else True  # 훅 컷: sub 없으면 skip
@@ -625,7 +634,7 @@ async def generate_cut_image(
                     seed=None,  # 새 시드
                     aspect_ratio=ep_aspect_ratio,
                 )
-                _copy_check_result = check_copy_text(result.image_bytes, _copy_head, _copy_sub)
+                _copy_check_result = check_copy_text(result.image_bytes, _copy_head, _copy_sub, _extra_lines or None)
                 logger.info("Cut %s copy_check retry: %s", cut.cut_id, _copy_check_result)
             except Exception as e:
                 logger.warning("Cut %s copy retry failed (using first result): %s", cut.cut_id, e)
@@ -689,7 +698,7 @@ async def generate_cut_image(
                 logger.info("Cut %s anatomy_check retry: %s", cut.cut_id, _anatomy_check_result)
                 # 재시도 후 카피 검사도 다시 (카피 렌더 컷이면)
                 if copy_clause and (_copy_head or _copy_sub):
-                    _copy_check_result = check_copy_text(result.image_bytes, _copy_head, _copy_sub)
+                    _copy_check_result = check_copy_text(result.image_bytes, _copy_head, _copy_sub, _extra_lines or None)
             except Exception as e:
                 logger.warning("Cut %s anatomy retry failed (using previous result): %s", cut.cut_id, e)
 

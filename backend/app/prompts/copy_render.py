@@ -76,10 +76,11 @@ def check_copy_text(
     image_bytes: bytes,
     expected_head: str,
     expected_sub: str,
+    extra_lines: list[dict] | None = None,
 ) -> dict:
     """생성된 이미지의 카피 텍스트를 비전으로 검사한다.
 
-    Returns: {head_ok: bool, sub_ok: bool, found_text: str}
+    Returns: {head_ok: bool, sub_ok: bool, found_text: str, extra_ok: list[bool]}
     검사 자체 실패(타임아웃 등)면 head_ok=True, sub_ok=True 반환 (통과 처리).
     """
     try:
@@ -88,11 +89,18 @@ def check_copy_text(
         from app.adapters.gemini import get_client, AI_TOKENS_SHORT, parse_ai_json
 
         client = get_client()
+        _el_checks = ""
+        if extra_lines:
+            for i, el in enumerate(extra_lines):
+                txt = el.get("text", "")
+                if txt:
+                    _el_checks += f', "extra_{i}_ok": true/false (does it contain exactly \'{txt}\'?)'
         prompt = (
             "Read ALL Korean text visible in this image. Return JSON: "
             '{"found_text": "exact text you see", '
             f'"head_ok": true/false (does the image contain exactly \'{expected_head}\'?), '
             f'"sub_ok": true/false (does the image contain exactly \'{expected_sub}\'?)'
+            f"{_el_checks}"
             "}. "
             "Compare character by character. A single wrong character means false. ONLY JSON."
         )
@@ -120,15 +128,21 @@ def check_copy_text(
         except Exception:
             pass
         result = parse_ai_json(resp.text)
+        _extra_ok = []
+        if extra_lines:
+            for i, el in enumerate(extra_lines):
+                if el.get("text"):
+                    _extra_ok.append(bool(result.get(f"extra_{i}_ok", True)))
         return {
             "head_ok": bool(result.get("head_ok", True)),
             "sub_ok": bool(result.get("sub_ok", True)),
             "found_text": result.get("found_text", ""),
+            "extra_ok": _extra_ok,
         }
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning("copy text check failed (pass-through): %s", e)
-        return {"head_ok": True, "sub_ok": True, "found_text": f"check_error: {e}"}
+        return {"head_ok": True, "sub_ok": True, "found_text": f"check_error: {e}", "extra_ok": []}
 
 
 def check_anatomy(image_bytes: bytes) -> dict:

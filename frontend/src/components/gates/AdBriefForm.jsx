@@ -61,6 +61,14 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
   const [rewriting, setRewriting] = useState(null); // null | direction key string
   const [vpChecked, setVpChecked] = useState([]);  // visual_points 체크 상태 (인덱스 배열)
 
+  // 부연·CTA 줄
+  const [extraLines, setExtraLines] = useState([]); // [{role, text}]
+  const EXTRA_ROLES = [
+    { role: 'note', label: '+ 부연 설명', placeholder: '예) 출시 후 사전예약자 중에서 추첨해요', maxLen: 20 },
+    { role: 'caution', label: '+ 조건·주의', placeholder: '예) 만 19세 이상 가입 가능', maxLen: 20 },
+    { role: 'cta', label: '+ 행동 유도 버튼', placeholder: '예) 사전예약은 프로필 링크에서', maxLen: 14 },
+  ];
+
   // 제품 정보
   const [productName, setProductName] = useState('');
   const [productInfo, setProductInfo] = useState('');
@@ -288,6 +296,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
       targetCuts: cutRule ? targetCuts : undefined,
       characterSuggestion: refResult?.character_suggestion || undefined,
       refBrief: refResult ? { copy_candidates: refResult.copy_candidates, copy_design: refResult.copy_design, aspect: refResult.aspect, excluded: refResult.excluded } : undefined,
+      extraLines: extraLines.filter(el => el.text.trim()),
     });
   };
 
@@ -688,6 +697,48 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
                   >{isActive ? <span className="inline-flex items-center gap-1"><svg className="animate-spin h-3 w-3" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>{d.label}</span> : d.label}</button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 부연 문구 (선택) */}
+          <div>
+            <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-2 block">부연 문구 (선택)</label>
+            <p className="text-[10px] text-gray-400 dark:text-gray-500 mb-2">작은 글씨로 그림 아래쪽에 들어가요. 글이 많으면 그림이 작아져요.</p>
+            {/* 현재 추가된 줄 */}
+            {extraLines.map((el, i) => {
+              const rule = EXTRA_ROLES.find(r => r.role === el.role) || EXTRA_ROLES[0];
+              const over = el.text.length > rule.maxLen;
+              return (
+                <div key={i} className="flex items-center gap-2 mb-2">
+                  <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 w-14 shrink-0">
+                    {el.role === 'note' ? '부연' : el.role === 'caution' ? '주의' : 'CTA'}
+                  </span>
+                  <div className="flex-1 relative">
+                    <input
+                      value={el.text}
+                      onChange={e => setExtraLines(prev => prev.map((x, j) => j === i ? { ...x, text: e.target.value } : x))}
+                      placeholder={rule.placeholder}
+                      maxLength={rule.maxLen + 5}
+                      className={`w-full text-xs px-3 py-2 rounded-lg border ${over ? 'border-red-400 bg-red-50 dark:bg-red-900/20' : 'border-border dark:border-zinc-700 bg-white dark:bg-zinc-900'} text-ink-black dark:text-white`}
+                    />
+                    <span className={`absolute right-2 top-1/2 -translate-y-1/2 text-[10px] ${over ? 'text-red-500 font-bold' : 'text-gray-400'}`}>
+                      {el.text.length}/{rule.maxLen}
+                    </span>
+                  </div>
+                  <button onClick={() => setExtraLines(prev => prev.filter((_, j) => j !== i))}
+                    className="text-gray-400 hover:text-red-500 transition-colors"><X size={14} /></button>
+                </div>
+              );
+            })}
+            {extraLines.some((el) => { const r = EXTRA_ROLES.find(x => x.role === el.role); return r && el.text.length > r.maxLen; }) && <p className="text-[10px] text-red-500 mb-1">짧게 써 주세요</p>}
+            {/* 추가 버튼 */}
+            <div className="flex flex-wrap gap-1.5">
+              {EXTRA_ROLES.filter(r => !extraLines.some(el => el.role === r.role)).map(r => (
+                <button key={r.role}
+                  onClick={() => setExtraLines(prev => [...prev, { role: r.role, text: '' }])}
+                  className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-zinc-700 transition-colors"
+                >{r.label}</button>
+              ))}
             </div>
           </div>
 

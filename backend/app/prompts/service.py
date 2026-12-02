@@ -74,7 +74,9 @@ def build_cut_prompt(
     explain_labels: list[str] | None = None,
     copy_head: str = "",
     copy_sub: str = "",
+    extra_lines: list[dict] | None = None,
     user_note: str | None = None,
+    is_ad_track: bool = False,
 ) -> str:
     """컷 명세로부터 이미지 생성 프롬프트를 조립한다.
 
@@ -212,6 +214,15 @@ def build_cut_prompt(
     if action:
         parts.append(f"Scene: {action}")
 
+    # ── 3.2.1. 광고 트랙 배경 글자 금지 ──
+    if is_ad_track:
+        parts.append(
+            "Render only the copy lines listed below. "
+            "No other lettering anywhere — no signage, wall slogans, posters, stickers, logos, "
+            "or brand marks in the background. Words in the scene description are descriptive only "
+            "and must not appear as lettering"
+        )
+
     # ── 3.3. 연출 효과 (drama.py에서 생성된 extra_prompt) ──
     if extra_prompt:
         parts.append(extra_prompt.strip())
@@ -223,6 +234,35 @@ def build_cut_prompt(
     # ── 3.6. 카피 렌더 (onecut_ad: 헤드카피·서브카피를 그림에 직접) ──
     if copy_clause:
         parts.append(copy_clause)
+
+    # ── 3.6.1. 부연·CTA 줄 (extra_lines) ──
+    if extra_lines and copy_clause:
+        _el_parts = []
+        for el in extra_lines:
+            role = el.get("role", "")
+            text = el.get("text", "")
+            if not text:
+                continue
+            if role == "note":
+                _el_parts.append(
+                    f"Additional note (small, lower area, on a light band or solid area "
+                    f"for contrast, quiet color): {text}"
+                )
+            elif role == "caution":
+                _el_parts.append(
+                    f"Caution (very small, near bottom margin, on a light band or solid area "
+                    f"for contrast, light gray): {text}"
+                )
+            elif role == "cta":
+                _el_parts.append(
+                    f"CTA button (medium, bottom, pill-shaped capsule in accent color "
+                    f"with arrow, high contrast): {text}"
+                )
+        if _el_parts:
+            parts.append(
+                "Extra text lines to render (spell exactly): " + ". ".join(_el_parts)
+                + ". Render each line verbatim — no added punctuation, quotes, or decoration"
+            )
 
     # ── 4. 스타일 (얼굴 정체성을 덮지 않는 선에서) ──
     if has_photo_real_char:
