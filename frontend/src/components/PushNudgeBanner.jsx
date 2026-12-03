@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
-import { getSubscription, needsIOSInstall, pushSupported, subscribePush, PushError, PUSH_ERROR_MESSAGES } from '../utils/push';
+import { syncSubscription, PUSH_CHANGED, needsIOSInstall, pushSupported, subscribePush, PushError, PUSH_ERROR_MESSAGES } from '../utils/push';
 import { useAuth } from '../contexts/AuthContext';
 
 // 1회 "폰으로 알림 받을까요?" 배너
@@ -27,14 +27,26 @@ export default function PushNudgeBanner() {
       if (Notification.permission === 'denied') return;
       if (needsIOSInstall()) { setIosInstall(true); setShow(true); return; }
       try {
-        const sub = await getSubscription();
-        if (sub) return; // 이미 활성 구독 있음
-      } catch { return; }
+        if (await syncSubscription()) return; // (156) 서버 등록까지 된 구독 있음
+      } catch (err) {
+        console.warn('푸시 구독 상태 확인 실패', err);
+        return;
+      }
       setShow(true);
     };
     window.addEventListener('push:nudge', handler);
     return () => window.removeEventListener('push:nudge', handler);
   }, [user, show, success]);
+
+  // (156) 떠 있는 동안 자동 재구독 등으로 구독이 생기면 배너를 내림(성공 안내 중이면 유지)
+  useEffect(() => {
+    if (!show || success || iosInstall) return;
+    const recheck = async () => {
+      try { if (await syncSubscription()) setShow(false); } catch (err) { console.warn('푸시 구독 상태 확인 실패', err); }
+    };
+    window.addEventListener(PUSH_CHANGED, recheck);
+    return () => window.removeEventListener(PUSH_CHANGED, recheck);
+  }, [show, success, iosInstall]);
 
   const dismiss = () => {
     localStorage.setItem(DONE_KEY, '1');

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Smartphone, Share, PlusSquare, BellRing } from 'lucide-react';
 import ToggleSwitch from './ToggleSwitch';
 import {
-  getSubscription, needsIOSInstall, pushSupported, subscribePush, unsubscribePush, PushError, PUSH_ERROR_MESSAGES, hasPushFlag,
+  syncSubscription, autoResubscribe, PUSH_CHANGED,
+  needsIOSInstall, pushSupported, subscribePush, unsubscribePush, PushError, PUSH_ERROR_MESSAGES, hasPushFlag,
 } from '../utils/push';
 
 // 알림센터 상단 — "폰으로 알림 받기" 토글. iOS Safari(홈 화면 추가 전)는 토글 대신 설치 안내
@@ -15,30 +16,30 @@ export default function PushToggleCard() {
   const [error, setError] = useState('');
   const denied = supported && Notification.permission === 'denied';
 
+  // (156) 벨과 같은 기준 — 브라우저 구독 + 서버 등록(syncSubscription). 화면 뜰 때 + 구독 변경 이벤트마다 재판정
   useEffect(() => {
     if (iosInstall || !supported) return;
     let cancelled = false;
-    (async () => {
+    const check = async () => {
       try {
-        const sub = await getSubscription();
-        if (cancelled) return;
-        if (sub && Notification.permission === 'granted') {
-          setOn(true);
-        } else if (!sub && Notification.permission === 'granted' && hasPushFlag()) {
-          // WebAPK 등 새 SW 컨텍스트 — 이전에 켠 적 있으면 자동 재구독
-          await subscribePush();
-          if (!cancelled) setOn(true);
-        } else {
-          setOn(false);
+        let ok = await syncSubscription();
+        if (!ok && Notification.permission === 'granted' && hasPushFlag()) {
+          // WebAPK 등 새 SW 컨텍스트 — 이전에 켠 적 있으면 권한 팝업 없이 재구독
+          ok = await autoResubscribe();
         }
-      } catch {
+        if (!cancelled) setOn(ok);
+      } catch (err) {
+        console.warn('푸시 구독 상태 확인 실패', err);
         if (!cancelled) setOn(false);
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    check();
+    window.addEventListener(PUSH_CHANGED, check);
+    return () => { cancelled = true; window.removeEventListener(PUSH_CHANGED, check); };
   }, [iosInstall, supported]);
 
   const toggle = async (next) => {
+    if (next && on) return; // 이미 켜짐 — 다시 등록하지 않음
     setBusy(true);
     setError('');
     try {

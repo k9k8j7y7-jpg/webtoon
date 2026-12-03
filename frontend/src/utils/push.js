@@ -71,8 +71,20 @@ function serialized(fn) {
   return run;
 }
 
+// (156) 이 페이지에서 서버 등록을 마친 endpoint — 같은 endpoint면 POST 생략(중복 POST 방지)
+let syncedEndpoint = null;
+async function registerOnServer(sub) {
+  if (syncedEndpoint === sub.endpoint) return;
+  await api.post('/push/subscribe', sub.toJSON());
+  syncedEndpoint = sub.endpoint;
+}
+
+// 구독 상태가 바뀌면 화면(벨·토글·배너)이 다시 판정하도록 알림
+export const PUSH_CHANGED = 'push:changed';
+function emitChanged() { window.dispatchEvent(new Event(PUSH_CHANGED)); }
+
 export function subscribePush() {
-  return serialized(subscribePushNow);
+  return serialized(subscribePushNow).then((sub) => { emitChanged(); return sub; });
 }
 
 async function subscribePushNow() {
@@ -92,7 +104,7 @@ async function subscribePushNow() {
     });
   }
   try {
-    await api.post('/push/subscribe', sub.toJSON());
+    await registerOnServer(sub);
   } catch {
     throw new PushError('server');
   }
@@ -103,7 +115,7 @@ async function subscribePushNow() {
 // (155) 로그인 직후 자동 재구독 — 이미 권한이 granted인 기기만, 권한 팝업 없음.
 // 로그아웃 때 브라우저 구독까지 지웠으므로 새로 만들고 서버에 등록. 실패는 조용히 로그만.
 export function autoResubscribe() {
-  return serialized(autoResubscribeNow);
+  return serialized(autoResubscribeNow).then((ok) => { if (ok) emitChanged(); return ok; });
 }
 
 async function autoResubscribeNow() {
@@ -119,7 +131,7 @@ async function autoResubscribeNow() {
         applicationServerKey: urlB64ToUint8Array(data.public_key),
       });
     }
-    await api.post('/push/subscribe', sub.toJSON());
+    await registerOnServer(sub);
     setPushFlag();
     return true;
   } catch (err) {
@@ -128,7 +140,8 @@ async function autoResubscribeNow() {
   }
 }
 
-// 벨 표시용 — 브라우저 구독이 있고 권한이 granted면 서버 등록까지 맞춘 뒤(멱등 POST) true
+// 벨·토글·배너 공통 판정 — 브라우저 구독이 있고 권한이 granted면 서버 등록까지 맞춘 뒤 true
+// (이 페이지에서 이미 등록한 endpoint면 POST 생략). 자동 재구독 뒤에 줄을 서므로 그 결과를 반영
 export function syncSubscription() {
   return serialized(syncSubscriptionNow);
 }
@@ -137,7 +150,7 @@ async function syncSubscriptionNow() {
   if (!pushSupported() || Notification.permission !== 'granted') return false;
   const sub = await getSubscription();
   if (!sub) return false;
-  await api.post('/push/subscribe', sub.toJSON());
+  await registerOnServer(sub);
   setPushFlag();
   return true;
 }
@@ -147,7 +160,9 @@ export async function unsubscribePush() {
   if (!sub) return;
   await api.delete('/push/subscribe', { data: { endpoint: sub.endpoint } }).catch(() => {});
   await sub.unsubscribe().catch(() => {});
+  syncedEndpoint = null;
   clearPushFlag();
+  emitChanged();
 }
 
 // 로그아웃 시 이 기기 구독 삭제(서버+브라우저) — 토큰을 지우기 전에 await할 것(DELETE에 인증 필요)
@@ -160,6 +175,7 @@ export async function unsubscribeOnLogout() {
     if (!sub) return;
     await api.delete('/push/subscribe', { data: { endpoint: sub.endpoint } }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
+    syncedEndpoint = null;
     clearPushFlag();
   })();
   await Promise.race([work, new Promise((resolve) => setTimeout(resolve, 3000))]).catch(() => {});
