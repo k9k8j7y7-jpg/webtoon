@@ -62,7 +62,20 @@ export async function getSubscription() {
   return reg.pushManager.getSubscription();
 }
 
-export async function subscribePush() {
+// 구독 작업 직렬화 — 동시에 pushManager.subscribe가 두 번 돌면 서로 다른 endpoint 2개가 생긴다
+// (StrictMode 이중 effect·로그인 직후 벨 확인이 겹칠 때, 155 검증에서 확인)
+let pushQueue = Promise.resolve();
+function serialized(fn) {
+  const run = pushQueue.then(fn, fn);
+  pushQueue = run.catch(() => {});
+  return run;
+}
+
+export function subscribePush() {
+  return serialized(subscribePushNow);
+}
+
+async function subscribePushNow() {
   if (!pushSupported()) throw new PushError('unsupported');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new PushError('denied');
@@ -85,6 +98,48 @@ export async function subscribePush() {
   }
   setPushFlag();
   return sub;
+}
+
+// (155) 로그인 직후 자동 재구독 — 이미 권한이 granted인 기기만, 권한 팝업 없음.
+// 로그아웃 때 브라우저 구독까지 지웠으므로 새로 만들고 서버에 등록. 실패는 조용히 로그만.
+export function autoResubscribe() {
+  return serialized(autoResubscribeNow);
+}
+
+async function autoResubscribeNow() {
+  try {
+    if (!pushSupported() || Notification.permission !== 'granted') return false;
+    const { data } = await api.get('/push/public-key');
+    if (!data.enabled || !data.public_key) return false;
+    const reg = await readyRegistration();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8Array(data.public_key),
+      });
+    }
+    await api.post('/push/subscribe', sub.toJSON());
+    setPushFlag();
+    return true;
+  } catch (err) {
+    console.warn('푸시 자동 재구독 실패', err);
+    return false;
+  }
+}
+
+// 벨 표시용 — 브라우저 구독이 있고 권한이 granted면 서버 등록까지 맞춘 뒤(멱등 POST) true
+export function syncSubscription() {
+  return serialized(syncSubscriptionNow);
+}
+
+async function syncSubscriptionNow() {
+  if (!pushSupported() || Notification.permission !== 'granted') return false;
+  const sub = await getSubscription();
+  if (!sub) return false;
+  await api.post('/push/subscribe', sub.toJSON());
+  setPushFlag();
+  return true;
 }
 
 export async function unsubscribePush() {

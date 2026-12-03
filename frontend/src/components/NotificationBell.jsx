@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, BellRing } from 'lucide-react';
 import api from '../api/client';
 import NotificationList, { refreshUnread } from './NotificationList';
-import { pushSupported, getSubscription, subscribePush, PUSH_ERROR_MESSAGES } from '../utils/push';
+import { pushSupported, syncSubscription, subscribePush, PUSH_ERROR_MESSAGES } from '../utils/push';
 
 // 헤더 🔔 — PC(sm 이상)는 드롭다운, 모바일은 /notifications 전체 화면으로 이동
 export default function NotificationBell({ unreadCount }) {
@@ -19,9 +19,12 @@ export default function NotificationBell({ unreadCount }) {
   const checkPush = useCallback(async () => {
     if (!pushSupported()) { setPushState('unsupported'); return; }
     try {
-      const sub = await getSubscription();
-      setPushState(sub ? 'subscribed' : 'unsubscribed');
-    } catch { setPushState('unsubscribed'); }
+      // 브라우저 구독 + 서버 등록까지 확인돼야 "켜짐"
+      setPushState((await syncSubscription()) ? 'subscribed' : 'unsubscribed');
+    } catch (err) {
+      console.warn('푸시 구독 상태 확인 실패', err);
+      setPushState('unsubscribed');
+    }
   }, []);
 
   useEffect(() => { if (open) checkPush(); }, [open, checkPush]);
@@ -112,6 +115,12 @@ export default function NotificationBell({ unreadCount }) {
                 {pushBusy ? '등록 중…' : '브라우저 알림 켜기'}
               </span>
             </button>
+          )}
+          {pushState === 'subscribed' && (
+            <div className="flex items-center gap-2 w-full px-4 py-2 border-b border-border dark:border-night-border">
+              <BellRing size={14} className="text-gray-400 dark:text-zinc-500 shrink-0" />
+              <span className="text-xs text-gray-500 dark:text-gray-400">브라우저 알림 켜짐</span>
+            </div>
           )}
           <div className="flex-1 overflow-y-auto">
             {items === null ? (

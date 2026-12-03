@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import api from '../api/client';
-import { unsubscribeOnLogout } from '../utils/push';
+import { autoResubscribe, unsubscribeOnLogout } from '../utils/push';
 
 const AuthContext = createContext(null);
 
@@ -24,6 +24,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem('token', token);
     return api.get('/me').then(({ data }) => {
       setUser(data);
+      autoResubscribe(); // (155) 대기하지 않음 — 실패는 내부에서 로그만
       return data;
     });
   };
