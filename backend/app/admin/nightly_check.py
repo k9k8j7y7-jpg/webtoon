@@ -523,6 +523,32 @@ def check_script_smoke(db) -> dict:
 # ── 푸시 발송 ──────────────────────────────────────────────────
 
 
+def _admin_push_sub_count(db) -> int | None:
+    """관리자 푸시 구독 수. 조회 실패 시 None."""
+    try:
+        row = db.execute(
+            text(
+                "SELECT COUNT(*) FROM push_subscriptions ps "
+                "JOIN users u ON u.id = ps.user_id WHERE u.is_admin = 1"
+            )
+        ).fetchone()
+        return int(row[0] or 0)
+    except Exception:
+        log.exception("admin push subscription count failed")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return None
+
+
+NO_SUB_STATUS = {
+    "status": "warn",
+    "value": "구독 없음 — 경고",
+    "detail": "관리자 푸시 구독 0건 — 인앱 알림만 저장. PC·폰에서 알림 다시 켜기",
+}
+
+
 def _send_bot_push(db, body: str, run_at: datetime) -> dict:
     """관리자 전원에게 웹푸시 발송. 결과를 dict로 반환."""
     try:
@@ -665,6 +691,19 @@ def run_nightly():
             r["desc"] = ko.get("desc", "")
 
         all_results = base_results + extra_results
+
+        # 관리자 푸시 구독 0건이면 요약에 warn으로 포함(발송 전 사전 판정)
+        admin_sub_count = _admin_push_sub_count(db)
+        if admin_sub_count == 0:
+            ko = CHECK_KO.get("notify_push", {})
+            all_results.append({
+                "key": "notify_push",
+                **NO_SUB_STATUS,
+                "run_at": now.isoformat(),
+                "label": ko.get("label", "notify_push"),
+                "desc": ko.get("desc", ""),
+            })
+
         elapsed = time.time() - t0
 
         # 3. 요약
@@ -717,6 +756,8 @@ def run_nightly():
             push_body += " — " + ", ".join(items[:5])
 
         push_status = _send_bot_push(db, push_body, now)
+        if admin_sub_count == 0 and push_status.get("status") == "ok":
+            push_status = dict(NO_SUB_STATUS)
 
         # notify_push 행 저장
         try:
