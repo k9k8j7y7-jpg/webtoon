@@ -144,6 +144,7 @@ WEBTOON/
 - **마이그레이션 리허설:** 운영 DB 절대 금지. `project_t_test` 없으면 먼저 생성
 - **배포 전:** 진행 중 생성·모션·릴스 작업 확인(완료 후 배포). 재시작은 진행 작업 끊김+인메모리 job 소실
 - **배포 = `scripts/deploy.sh <backend/파일…> [--frontend]`** (scp → `systemctl restart ezitoon-api` → health JSON). 서버는 systemd `ezitoon-api`(127.0.0.1:8000, workers 1, enable), **`--reload`·nohup 기동 금지**. health = 외부 `https://ssagda.com/WEBTOON/health`·내부 `http://127.0.0.1:8000/health`, `-f`만 말고 `"status":"ok"` grep(SPA fallback이 200 HTML). `.env` 변경 시 `scripts/deploy.sh --restart-only`. 로그 `journalctl -u ezitoon-api`(SystemMaxUse=500M). 롤백 명령 `~/backups/uvicorn_prev_cmd.txt`
+- **백엔드 배포 게이트:** deploy.sh 전 변경 파일 `python -m pyflakes` 0 오류 + 배포 직후 건드린 엔드포인트 1회 호출 결과를 보고에 포함(12-07 ref-brief `_json` 지역 import로 500 1분)
 - **dev 서버:** 백그라운드 기동+curl 폴링. 재시작은 묻지 않고 수행
 
 ### 기능별 핵심 규칙
