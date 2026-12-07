@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import api, { pollJob } from '../../api/client';
+import { MyHowMadeCard } from '../HowMadeCard';
 import JobProgress from '../JobProgress';
 import BubbleOverlay, { BubbleMiniIcon, STYLE_ORDER, STYLE_LABELS } from '../BubbleOverlay';
 import { resolveBubbleStyle } from '../../utils/bubbleMapping';
@@ -582,7 +583,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       setSuggestedChars(newSuggestions);
       setRewriteRequest('');
     } catch (err) {
-      setError(err.response?.data?.detail || '지문 재작성 실패');
+      setError(err.response?.data?.detail || '장면 설명 고쳐 쓰기 실패');
     } finally {
       setRewriteLoading(false);
     }
@@ -1304,19 +1305,19 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                       <RotateCcw size={12} />
                     </button>
                     <button
-                      onClick={(e) => { e.stopPropagation(); setEditCutIndex(cuts.indexOf(cut)); }}
-                      title="컷 편집"
-                      className="flex items-center gap-0.5 h-8 px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full font-bold shadow-sm hover:bg-purple-200 dark:hover:bg-purple-900/50 text-[10px] transition-colors"
-                    >
-                      <Pencil size={11} /> <span className="hidden min-[400px]:inline">편집</span>
-                    </button>
-                    <button
                       onClick={(e) => { e.stopPropagation(); openStoryboardEditor(cut); }}
                       disabled={!!job}
-                      title="콘티 수정 (지문·캐릭터·샷 타입)"
+                      title="장면 고치기 — 장면 설명·캐릭터·샷을 바꿔 다시 그려요"
                       className="flex items-center gap-0.5 h-8 px-2 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full font-bold shadow-sm hover:bg-amber-200 dark:hover:bg-amber-900/50 text-[10px] transition-colors disabled:opacity-50"
                     >
-                      <SlidersHorizontal size={11} /> <span className="hidden min-[400px]:inline">콘티</span>
+                      <SlidersHorizontal size={11} /> <span className="hidden min-[400px]:inline">장면 고치기</span>
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setEditCutIndex(cuts.indexOf(cut)); }}
+                      title="꾸미기 — 말풍선·효과·효과음·내레이션 (0패킷)"
+                      className="flex items-center gap-0.5 h-8 px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full font-bold shadow-sm hover:bg-purple-200 dark:hover:bg-purple-900/50 text-[10px] transition-colors"
+                    >
+                      <Pencil size={11} /> <span className="hidden min-[400px]:inline">꾸미기</span>
                     </button>
                     {cut.dialogue && cut.dialogue.length > 0 && (
                       <button
@@ -1480,6 +1481,13 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
           ))}
         </div>
       </div>
+
+      {/* (171) 이렇게 만들었어요 — 광고 트랙 완성 화면, 접힌 상태. 공개 안 해도 내 설정 확인 */}
+      {['onecut_ad', 'instatoon_ad', 'brand_series'].includes(gateStatus?.purpose) && gateStatus?.idea_brief && (
+        <div className="mt-6">
+          <MyHowMadeCard episodeId={episodeId} collapsible />
+        </div>
+      )}
 
       {/* 이미지 라이트박스 모달 */}
       {previewIndex !== null && cuts[previewIndex] && (() => {
@@ -1687,7 +1695,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
           <div className="bg-white dark:bg-night-card rounded-2xl p-6 max-w-lg w-full mx-4 max-h-[80vh] overflow-y-auto shadow-2xl border-2 border-border dark:border-white/10" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold font-serif text-ink-black dark:text-white flex items-center gap-2">
-                <SlidersHorizontal size={18} className="text-amber-500" /> 콘티 수정 — #{storyboardEdit.cut.cut_number}
+                <SlidersHorizontal size={18} className="text-amber-500" /> 장면 고치기 — #{storyboardEdit.cut.cut_number}
               </h3>
               <button onClick={() => setStoryboardEdit(null)} className="p-1 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-full">
                 <X size={18} />
@@ -1787,7 +1795,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                   {rewriteLoading ? (
                     <><RefreshCw size={12} className="animate-spin" /> 작성 중...</>
                   ) : (
-                    <><Pencil size={12} /> 지문 다시 쓰기</>
+                    <><Pencil size={12} /> AI가 고쳐 쓰기</>
                   )}
                 </button>
               </div>
@@ -1818,7 +1826,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
             {/* 지문 (액션) */}
             <div className="mb-4">
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-gray-600 dark:text-gray-400">지문</label>
+                <label className="text-xs font-bold text-gray-600 dark:text-gray-400">장면 설명</label>
                 {rewritePrevAction !== null && (
                   <button
                     onClick={undoRewrite}

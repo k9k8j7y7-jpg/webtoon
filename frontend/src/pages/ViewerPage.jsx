@@ -8,7 +8,7 @@ import EffectLayer from '../components/EffectLayer';
 import ProductLayer from '../components/ProductLayer';
 import PngBubbleLayer from '../components/PngBubbleLayer';
 import { PAGE_FORMATS } from '../utils/pageFormats';
-import { AD_PURPOSES, AD_MOODS, COPY_FONTS, COPY_POSITIONS, DEVICE_KR, labelOf } from '../utils/adBriefLabels';
+import HowMadeCard from '../components/HowMadeCard';
 import AuthorLink from '../components/AuthorLink';
 import SubscribeButton from '../components/SubscribeButton';
 import CommentSection from '../components/CommentSection';
@@ -113,17 +113,6 @@ function ViewerShareButton({ title, author }) {
     >
       {copied ? <Check size={16} className="text-emerald-400" /> : <Share2 size={16} />}
     </button>
-  );
-}
-
-function Row({ label, value }) {
-  // 값 없는 줄은 숨김
-  if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) return null;
-  return (
-    <div className="flex gap-3 text-sm">
-      <span className="text-gray-500 shrink-0 w-20">{label}</span>
-      <span className="text-gray-200 min-w-0 break-words">{value}</span>
-    </div>
   );
 }
 
@@ -319,75 +308,7 @@ export default function ViewerPage() {
       {/* "이렇게 만들었어요" — brief 카드 */}
       {data.brief && (
         <section className="max-w-2xl mx-auto px-4 py-8 space-y-6">
-          <h3 className="text-lg font-bold text-white flex items-center gap-2">📋 이렇게 만들었어요</h3>
-
-          {/* 뭘 말했나 */}
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-3">
-            <h4 className="text-sm font-bold text-cyan-400 mb-2">뭘 말했나</h4>
-            {(() => {
-              const b = data.brief;
-              const cd = b.copy_design || {};
-              const copyDesign = [
-                labelOf(COPY_FONTS, cd.font),
-                labelOf(COPY_POSITIONS, cd.position) && `위치 ${labelOf(COPY_POSITIONS, cd.position)}`,
-                cd.emphasis && `강조 '${cd.emphasis}'`,
-              ].filter(Boolean).join(' · ');
-              const od = b.onecut_device;
-              const deviceOn = od && od.device && od.device !== 'OFF' && DEVICE_KR[od.device];
-              const deviceText = deviceOn
-                ? `${DEVICE_KR[od.device]}${od.labels?.length ? ' · ' + od.labels.join(', ') : ''}`
-                : null;
-              const points = deviceOn
-                ? (b.visual_points || [])
-                    .map(p => p.feature + (DEVICE_KR[p.device] ? ` (${DEVICE_KR[p.device]})` : ''))
-                : [];
-              return (
-                <>
-                  <Row label="광고 목적" value={labelOf(AD_PURPOSES, b.ad_purpose)} />
-                  <Row label="전달 내용" value={b.message} />
-                  <Row label="제품명" value={b.product_name} />
-                  {b.product_info && (
-                    <details className="text-sm">
-                      <summary className="text-gray-500 cursor-pointer hover:text-gray-300">제품 특징 <span className="text-gray-600">(펼치기)</span></summary>
-                      <p className="text-gray-300 mt-2 pl-2 border-l-2 border-white/10 whitespace-pre-line break-words">{b.product_info}</p>
-                    </details>
-                  )}
-                  <Row label="분위기" value={labelOf(AD_MOODS, b.mood)} />
-                  {b.copy_selected && (b.copy_selected.head || b.copy_selected.sub) && (
-                    <div className="flex gap-3 text-sm">
-                      <span className="text-gray-500 shrink-0 w-20">카피</span>
-                      <div className="min-w-0">
-                        {b.copy_selected.head && <p className="text-white font-bold">{b.copy_selected.head}</p>}
-                        {b.copy_selected.sub && <p className="text-gray-400">{b.copy_selected.sub}</p>}
-                      </div>
-                    </div>
-                  )}
-                  <Row label="카피 디자인" value={copyDesign} />
-                  <Row label="설명 장치" value={deviceText} />
-                  <Row label="보여줄 특징" value={points.join(', ')} />
-                  <Row label="컷 수" value={b.target_cuts ? `${b.target_cuts}컷` : null} />
-                  <Row label="이번 화 소재" value={b.episode_topic} />
-                </>
-              );
-            })()}
-          </div>
-
-          {/* 어떻게 그렸나 */}
-          {data.how && (
-            <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-3">
-              <h4 className="text-sm font-bold text-purple-400 mb-2">어떻게 그렸나</h4>
-              <Row label="그림 스타일" value={data.how.style?.name_ko} />
-              <Row label="캐릭터" value={data.how.characters?.join(' / ')} />
-              <Row label="제품" value={data.how.product?.photo_count
-                ? `제품 사진 ${data.how.product.photo_count}장 · 라벨 글자 ${data.how.product.has_label_text ? '있음' : '없음'}`
-                : null} />
-              <Row label="참고 광고" value={data.how.reference_ads
-                ? (data.how.reference_ads.used
-                    ? `사용${data.how.reference_ads.follow_layout ? ' · 구도 따라가기 ON' : ''}`
-                    : '사용 안 함')
-                : null} />
-            </div>
-          )}
+          <HowMadeCard brief={data.brief} how={data.how} variant="viewer" />
 
           {/* [이 설정으로 만들기] */}
           <button

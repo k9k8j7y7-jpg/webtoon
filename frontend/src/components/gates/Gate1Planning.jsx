@@ -3,8 +3,8 @@ import api from '../../api/client';
 import useGateLoad from '../../hooks/useGateLoad';
 import { GateSkeleton, GateLoadError } from '../GateLoadFallback';
 import { Lightbulb, Check, RefreshCw, Pencil, Save, Plus, Trash2, Sparkles, UserPlus, ChevronDown, ChevronUp, Send, FileText, Eye } from 'lucide-react';
+import { MyHowMadeCard } from '../HowMadeCard';
 import AdBriefForm from './AdBriefForm';
-import { AD_PURPOSES, AD_MOODS, COPY_FONTS, COPY_POSITIONS, DEVICE_KR, labelOf, styleKo } from '../../utils/adBriefLabels';
 
 // --- 3축 옵션 정의 ---
 const GENRE_OPTIONS = [
@@ -839,86 +839,9 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
     const subcopy = cut?.dialogue?.find(d => d.bubble_style === 'box' && d.type === 'narration');
     const speeches = cut?.dialogue?.filter(d => d.type === 'speech') || [];
 
-    // 광고 보기 모드: "이렇게 만들었어요" 카드 (ViewerPage 패턴)
+    // 광고 보기 모드: "이렇게 만들었어요" 공용 카드 (175 — 뷰어·완성 화면과 같은 컴포넌트·같은 서버 빌더)
     if (readOnly && gateStatus?.idea_brief) {
-      const ib = gateStatus.idea_brief;
-      const br = ib.ad_brief_result || {};
-      const copySel = ib.copy_selected ?? 0;
-      const copies = ib.copy_candidates || [];
-      const chosen = copies[copySel] || copies[0] || {};
-      const sceneSel = ib.scene_selected ?? 0;
-      const scenes = ib.scene_ideas || [];
-      const chosenScene = scenes[sceneSel] || scenes[0] || {};
-      const planChars = gateStatus?.planning_draft?.characters || [];
-      const cd = ib.copy_design || {};
-      const copyDesignText = [
-        labelOf(COPY_FONTS, cd.font),
-        labelOf(COPY_POSITIONS, cd.position) && `위치 ${labelOf(COPY_POSITIONS, cd.position)}`,
-        cd.emphasis?.length ? `강조 '${Array.isArray(cd.emphasis) ? cd.emphasis.join(', ') : cd.emphasis}'` : null,
-      ].filter(Boolean).join(' · ');
-      const od = ib.onecut_device;
-      const deviceOn = od && od.device && od.device !== 'OFF' && DEVICE_KR[od.device];
-      const deviceText = deviceOn
-        ? `${DEVICE_KR[od.device]}${od.labels?.length ? ' · ' + od.labels.join(', ') : ''}`
-        : null;
-      const extraLinesArr = ib.copy?.extra_lines || [];
-      const refAds = gateStatus?.reference_ads || [];
-      const hasRefAds = refAds.some(r => r.from_ref_brief);
-      const _AdRow = ({ label, value }) => {
-        if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) return null;
-        return (
-          <div className="flex gap-3 text-sm">
-            <span className="text-zinc-400 dark:text-zinc-500 shrink-0 w-20">{label}</span>
-            <span className="text-zinc-700 dark:text-zinc-200 min-w-0 break-words">{value}</span>
-          </div>
-        );
-      };
-      return (
-        <div className="space-y-4">
-          <div className="glass-card p-5 space-y-4">
-            <h3 className="text-base font-bold font-serif text-ink-black dark:text-white flex items-center gap-2">
-              <FileText size={16} className="text-cyan-500" /> 이렇게 만들었어요
-            </h3>
-
-            {/* 카피 */}
-            {chosen.head && (
-              <div className="bg-zinc-100 dark:bg-zinc-800 rounded-xl px-4 py-3 text-center">
-                <p className="text-base font-black text-ink-black dark:text-white">{chosen.head}</p>
-                {chosen.sub && <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">{chosen.sub}</p>}
-                {copyDesignText && <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1.5">{copyDesignText}</p>}
-              </div>
-            )}
-
-            {/* 부연·CTA */}
-            {extraLinesArr.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {extraLinesArr.map((el, i) => (
-                  <span key={i} className="px-2 py-0.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 text-[10px] rounded-full">
-                    {el.role === 'note' ? '부연' : el.role === 'caution' ? '주의' : 'CTA'}: {el.text}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* 상세 정보 */}
-            <div className="space-y-2">
-              <_AdRow label="광고 목적" value={labelOf(AD_PURPOSES, ib.ad_purpose)} />
-              <_AdRow label="전달 내용" value={br.key_message || ib.key_message} />
-              <_AdRow label="제품명" value={ib.product_name || ib.product?.name} />
-              <_AdRow label="분위기" value={labelOf(AD_MOODS, ib.mood)} />
-              <_AdRow label="참고 광고" value={hasRefAds ? '사용' : null} />
-              {chosenScene.scene && <_AdRow label="장면" value={chosenScene.scene} />}
-              <_AdRow label="추천 스타일" value={styleKo(ib.recommended_style || br.recommended_style)} />
-              <_AdRow label="설명 장치" value={deviceText} />
-              <_AdRow label="컷 수" value={ib.target_cuts ? `${ib.target_cuts}컷` : null} />
-              <_AdRow label="이번 화 소재" value={ib.episode_topic} />
-              {planChars[0]?.name && (
-                <_AdRow label="모델" value={`${planChars[0].name} (${planChars[0].age || ''} ${planChars[0].gender || ''})`} />
-              )}
-            </div>
-          </div>
-        </div>
-      );
+      return <MyHowMadeCard episodeId={episodeId} />;
     }
 
     return (

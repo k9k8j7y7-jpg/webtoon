@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.auth.deps import get_optional_user
+from app.auth.deps import get_optional_user, get_current_user
 from app.users.models import User
 from app.projects.models import Episode, Project, ShowcaseLike
 from app.storyboard.models import Cut
 from app.products.models import Product
 from app.social.models import AuthorSubscription
-from app.social.service import author_payload, default_category, first_cut_image
+from app.social.service import author_payload, first_cut_image
 from app.styles.models import Style, STYLE_PRESETS
 
 router = APIRouter(prefix="/showcase", tags=["showcase"])
@@ -92,7 +92,58 @@ def _extract_public_brief(gate_status: dict) -> dict | None:
     if tc:
         brief["target_cuts"] = tc
 
+    # (175) 부연·주의·CTA 줄 — 그림에 들어간 글자라 공개 가능
+    _copy = ib.get("copy") if isinstance(ib.get("copy"), dict) else {}
+    lines = [
+        {"role": el.get("role"), "text": el["text"].strip()}
+        for el in (_copy.get("extra_lines") or [])
+        if isinstance(el, dict) and el.get("role") in ("note", "caution", "cta")
+        and isinstance(el.get("text"), str) and el["text"].strip()
+    ]
+    if lines:
+        brief["extra_lines"] = lines
+
+    # (175) 장면 — 선택된 장면 아이디어 문장
+    scenes = ib.get("scene_ideas") or []
+    ssel = ib.get("scene_selected", 0)
+    if scenes:
+        sc = scenes[ssel] if isinstance(ssel, int) and 0 <= ssel < len(scenes) else scenes[0]
+        if isinstance(sc, dict) and isinstance(sc.get("scene"), str) and sc["scene"].strip():
+            brief["scene"] = sc["scene"].strip()
+
+    # (175) 추천 스타일 — 키만 (한글은 프론트 styleKo)
+    rs = ib.get("recommended_style") or abr.get("recommended_style")
+    if isinstance(rs, str) and rs.strip():
+        brief["recommended_style"] = rs.strip()
+
+    # (172) 참고 광고에서 일부러 뺀 것
+    rb = ib.get("ref_brief") if isinstance(ib.get("ref_brief"), dict) else {}
+    excluded = [x.strip() for x in (rb.get("excluded") or []) if isinstance(x, str) and x.strip()]
+    if excluded:
+        brief["excluded"] = excluded
+
     return brief
+
+
+# (173) 캐릭터 성별·나이 표기 — 시트 값 그대로(영문 코드만 한글로)
+_GENDER_KO = {"male": "남성", "female": "여성", "androgynous": "중성", "other": "기타"}
+_AGE_KO = {"child": "어린이", "teen": "10대", "young_adult": "청년", "adult": "성인", "senior": "노년",
+           "10s": "10대", "20s": "20대", "30s": "30대", "40s": "40대", "50s": "50대", "60s": "60대"}
+
+
+def _character_entries(chars) -> list[dict]:
+    out = []
+    for c in chars:
+        kind = "photo" if c.is_photo_real else ("preset" if c.is_preset else "auto")
+        g = (c.gender or "").strip()
+        a = (c.age_group or "").strip()
+        out.append({
+            "name": (c.name or "").strip() or "캐릭터",
+            "kind": kind,
+            "gender": _GENDER_KO.get(g, g) if g and g != "기타" else None,
+            "age": _AGE_KO.get(a, a) or None,
+        })
+    return out
 
 
 def _extract_public_how(gate_status: dict, db: Session, episode_id: int) -> dict:
@@ -129,6 +180,7 @@ def _extract_public_how(gate_status: dict, db: Session, episode_id: int) -> dict
         if photo_chars:
             parts.append(f"실사 사진 캐릭터 {len(photo_chars)}명")
         how["characters"] = parts
+        how["character_list"] = _character_entries(chars)  # (173) 시트 기준 개별 목록
 
     # 제품 요약 — Product 테이블(사진 있는 것만). 사진 URL·라벨 원문은 내보내지 않음
     prods = [
@@ -378,6 +430,28 @@ def get_viewer_data(
             resp["how"] = how
 
     return resp
+
+
+# ── (171·175) 내 작품 "이렇게 만들었어요" — 공개 여부와 무관, 소유자만 ──
+@router.get("/episodes/{episode_id}/how-made")
+def get_how_made(
+    episode_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """뷰어 카드와 같은 화이트리스트 빌더 — 1단계 보기 모드·완성 화면 공용."""
+    episode = db.query(Episode).filter(Episode.id == episode_id, Episode.deleted_at == None).first()
+    if not episode:
+        raise HTTPException(status_code=404, detail="Episode not found")
+    project = db.query(Project).filter(Project.id == episode.project_id).first()
+    if not project or project.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Episode not found")
+    gs = episode.gate_status or {}
+    return {
+        "purpose": gs.get("purpose", "story"),
+        "brief": _extract_public_brief(gs),
+        "how": _extract_public_how(gs, db, episode.id),
+    }
 
 
 # ── 좋아요 토글 ──────────────────────────────────────────────
