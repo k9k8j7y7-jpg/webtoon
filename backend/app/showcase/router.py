@@ -424,6 +424,8 @@ def get_viewer_data(
     if episode.brief_public or episode.is_example:
         public_brief = _extract_public_brief(gs)
         if public_brief:
+            # 뺀 것(참고 광고 브랜드명 등)은 공개 응답에서 제외 — 소유자 how-made API에만 남김
+            public_brief.pop("excluded", None)
             resp["brief"] = public_brief
         how = _extract_public_how(gs, db, episode.id)
         if how:
