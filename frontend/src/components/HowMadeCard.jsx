@@ -143,7 +143,8 @@ export default function HowMadeCard({ brief, how, variant = 'workflow', collapsi
               <Row t={t} label="참고 광고">
                 <div className="space-y-1">
                   <p>{refText}</p>
-                  {b.excluded?.length > 0 && (
+                  {/* 뺀 것 칩 — 작업 화면만 (공개 뷰어엔 참고 광고 브랜드명이 드러날 수 있어 숨김) */}
+                  {variant !== 'viewer' && b.excluded?.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1">
                       <span className={`text-[11px] ${t.muted}`}>뺀 것</span>
                       <Chips t={t} items={b.excluded} />
