@@ -91,6 +91,14 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
     if (!cd.emphasis) cd.emphasis = [];
     return cd;
   });
+  // (164) 서버 저장값(참고 광고 기본값 포함)이 바뀌면 화면 state 동기화
+  const _savedCopyDesignKey = JSON.stringify(gateStatus?.idea_brief?.copy_design || null);
+  useEffect(() => {
+    const cd = gateStatus?.idea_brief?.copy_design;
+    if (!cd) return;
+    setCopyDesign({ ...cd, emphasis: Array.isArray(cd.emphasis) ? cd.emphasis : (cd.emphasis ? [cd.emphasis] : []) });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [_savedCopyDesignKey]);
   // 설명 장치 (onecut_ad 전용)
   // 기본 OFF: 제품 없거나 제품 특징 비었거나 목적이 SNS콘텐츠·이벤트·정보전달·밈
   const _DEVICE_OFF_PURPOSES = new Set(['sns_content', 'event_promo', 'info_delivery', 'meme_parody']);
@@ -927,7 +935,7 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
 
               // 1) 선택 + 모델 설정 + 카피 디자인 저장
               const ib = { ...(gateStatus?.idea_brief || {}), copy_selected: selectedCopy, scene_selected: selectedScene };
-              if (purpose === 'onecut_ad') ib.copy_design = copyDesign;
+              // (164) copy_design은 여기서 쓰지 않음 — 서버가 참고 광고 기본값을 넣고, 사용자 변경은 saveCopyDesign이 저장
               if (pName) ib.product_name = pName;
               if (pInfo) ib.product_info = pInfo;
               if (pInfoWeb) ib.product_info_web = pInfoWeb;
@@ -1121,7 +1129,8 @@ export default function Gate1Planning({ projectId, episodeId, onRefresh, gateSta
                   const headWords = headcopy.text ? headcopy.text.split(/\s+/).filter(Boolean) : [];
                   const subWords = subcopy?.text ? subcopy.text.split(/\s+/).filter(Boolean) : [];
                   const allWords = [...new Set([...headWords, ...subWords])];
-                  const saveCopyDesign = (next) => {
+                  const saveCopyDesign = (raw) => {
+                    const { from_ref: _fromRef, ...next } = raw; // 사용자가 바꾼 값 = 참고 기본값 아님
                     setCopyDesign(next);
                     api.put(`/projects/${projectId}/episodes/${episodeId}/idea-brief/selection`, {
                       ...(gateStatus?.idea_brief || {}),

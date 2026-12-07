@@ -80,6 +80,24 @@ async def get_idea_brief_endpoint(
     return get_idea_brief(episode.gate_status)
 
 
+# (164) 카피 디자인 키 매핑 — 단일 지점. 참고 광고 분석(ref_brief)은 handwriting/bold/clean으로 온다.
+_COPY_FONT_ALIASES = {"handwriting": "handwritten", "bold": "bold_gothic", "clean": "clean_gothic"}
+
+
+def _norm_copy_design(cd: dict | None) -> dict:
+    cd = cd or {}
+    font = _COPY_FONT_ALIASES.get(cd.get("font"), cd.get("font"))
+    pos = cd.get("position")
+    emp = cd.get("emphasis") or []
+    if isinstance(emp, str):
+        emp = [emp]
+    return {
+        "font": font if font in ("handwritten", "bold_gothic", "clean_gothic") else "handwritten",
+        "position": pos if pos in ("auto", "top", "bottom") else "auto",
+        "emphasis": [w for w in emp if isinstance(w, str) and w.strip()],
+    }
+
+
 @router.put("/projects/{project_id}/episodes/{episode_id}/idea-brief/selection")
 async def update_idea_brief_selection(
     project_id: int,
@@ -97,12 +115,10 @@ async def update_idea_brief_selection(
     if "scene_selected" in body:
         ib["scene_selected"] = body["scene_selected"]
     if "copy_design" in body:
-        cd = body["copy_design"] or {}
-        ib["copy_design"] = {
-            "font": cd.get("font", "handwritten") if cd.get("font") in ("handwritten", "bold_gothic", "clean_gothic") else "handwritten",
-            "position": cd.get("position", "auto") if cd.get("position") in ("auto", "top", "bottom") else "auto",
-            "emphasis": cd.get("emphasis") if cd.get("emphasis") else [],
-        }
+        _cd = _norm_copy_design(body["copy_design"])
+        if (body["copy_design"] or {}).get("from_ref"):
+            _cd["from_ref"] = True  # 화면 state를 그대로 되돌려 보낸 파생값 — 사용자 값 아님
+        ib["copy_design"] = _cd
     # 제품 정보 (브리프 폼에서 입력)
     if "product_name" in body:
         ib["product_name"] = body["product_name"]
@@ -136,7 +152,10 @@ async def update_idea_brief_selection(
     if "character_suggestion" in body:
         ib["character_suggestion"] = body["character_suggestion"]
     if "ref_brief" in body:
-        ib["ref_brief"] = body["ref_brief"]
+        rb = dict(body["ref_brief"] or {})
+        if rb.get("copy_design"):
+            rb["copy_design"] = _norm_copy_design(rb["copy_design"])  # (164) 참고 광고 키 → 저장 키
+        ib["ref_brief"] = rb
     # 부연·CTA 줄 (copy.extra_lines)
     if "copy" in body and isinstance(body["copy"], dict):
         existing_copy = ib.get("copy", {}) if isinstance(ib.get("copy"), dict) else {}
@@ -157,6 +176,21 @@ async def update_idea_brief_selection(
             valid = False
         if valid:
             gs["target_cuts"] = tc
+    # (164) 참고 광고 copy_design → 기본값. 사용자가 고른 값(from_ref 없음)은 건드리지 않음.
+    _rb_cd = (ib.get("ref_brief") or {}).get("copy_design")
+    _cur_cd = ib.get("copy_design")
+    if _rb_cd and (not _cur_cd or _cur_cd.get("from_ref")):
+        _cands = ib.get("copy_candidates") or []
+        _sel = ib.get("copy_selected", 0)
+        _chosen = _cands[_sel] if isinstance(_sel, int) and 0 <= _sel < len(_cands) else {}
+        _copy_text = f"{_chosen.get('head', '')} {_chosen.get('sub', '')}".strip()
+        ib["copy_design"] = {
+            "font": _rb_cd.get("font", "handwritten"),
+            "position": _rb_cd.get("position", "auto"),
+            # 선택된 카피에 실제 있는 단어만, 최대 2
+            "emphasis": [w for w in (_rb_cd.get("emphasis") or []) if _copy_text and w in _copy_text][:2],
+            "from_ref": True,
+        }
     gs["idea_brief"] = ib
 
     # 광고 purpose: 모델 1명 planning 자동 설정 (이야기형 planning 대체)

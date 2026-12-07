@@ -5,6 +5,7 @@
 
 import logging
 from app.adapters.gemini import generate_text, parse_ai_json, AI_TOKENS_MEDIUM
+from app.styles.models import STYLE_PRESETS
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,13 @@ COPY_DIRECTION_PROMPTS = {
     "emotional": "감성적이고 공감되는 카피로. 따뜻하거나 서정적 톤.",
     "humor":     "유머러스하고 위트 있는 카피로. 밈·말장난·예상 뒤집기.",
     "trust":     "신뢰감 있는 카피로. 숫자·전문성·보증 느낌.",
+}
+
+# (160) 분위기 → 스타일 기본값 (프론트 Gate3 MOOD_STYLE_MAP과 같은 값)
+MOOD_STYLE_FALLBACK = {
+    "premium": "emotional_romance", "webtoon": "korean_webtoon", "humor": "korean_webtoon",
+    "emotional": "emotional_romance", "photo_real": "semi_realistic", "realistic": "semi_realistic",
+    "ai_pick": "korean_webtoon",
 }
 
 SYSTEM_INSTRUCTION = """너는 SNS 광고 크리에이티브 디렉터야.
@@ -69,9 +77,9 @@ SYSTEM_INSTRUCTION = """너는 SNS 광고 크리에이티브 디렉터야.
 규칙:
 - copy_candidates는 반드시 3개. head는 12자 이내 한국어.
 - scene_ideas는 반드시 3개. shot은 long|full|bust|close_up 중 택1.
-- recommended_style: korean_webtoon | anime | emotional_romance | watercolor_fairy |
-  noir_shadow | retro_90s | sd_chibi | bw_manga | pop_art | flat_vector |
-  classic_fairytale | fantasy_rpg | dreamy_pastel | urban_sketch | vintage_poster | western_fantasy
+- recommended_style: 아래 목록의 키 중 하나만 (목록 밖 키 금지)
+  __STYLE_KEYS__
+  - 분위기가 실사 광고면 semi_realistic, 유머·병맛이면 sd_gag 허용, 그 외는 전달 내용에 맞게.
 - 제품 정보가 있으면 장면에 제품이 자연스럽게 등장하게.
 - 노골적 광고 문구 금지 ("지금 구매!", "최고!" 등).
 - visual_points: 제품 특징·활용법·차별점에서 최대 5개 추출. 장치 중복 허용.
@@ -83,6 +91,8 @@ SYSTEM_INSTRUCTION = """너는 SNS 광고 크리에이티브 디렉터야.
   - mechanism: 이 특징의 물리적 작용 원리 한 줄 (영문, 예 "green tea catechins dissolve sebum buildup on the scalp"). 그림의 세부 묘사에 쓰인다.
   - elements: 이 장치에서 그릴 시각 요소 3~5개 (한글, 예 ["녹차잎", "두피 단면", "기포"]). 일러스트레이터가 무엇을 그려야 하는지 구체적으로.
 """
+
+SYSTEM_INSTRUCTION = SYSTEM_INSTRUCTION.replace("__STYLE_KEYS__", " | ".join(STYLE_PRESETS))
 
 REWRITE_COPY_INSTRUCTION = """기존 카피를 아래 방향으로 다시 써라.
 기존 head와 sub를 참고하되, 방향에 맞게 완전히 새로 작성.
@@ -151,6 +161,10 @@ async def generate_ad_brief(
         max_output_tokens=AI_TOKENS_MEDIUM,
     )
     result = parse_ai_json(raw)
+    # (160) 목록 밖 스타일 키 → 분위기 기본값 (Gate3 저장 400·영문 노출 방지)
+    if result.get("recommended_style") not in STYLE_PRESETS:
+        logger.warning("ad_brief: unknown style %r → mood fallback", result.get("recommended_style"))
+        result["recommended_style"] = MOOD_STYLE_FALLBACK.get(mood, "korean_webtoon")
     logger.info("ad_brief generated: purpose=%s mood=%s copies=%d scenes=%d style=%s",
                 ad_purpose, mood, len(result.get("copy_candidates", [])),
                 len(result.get("scene_ideas", [])), result.get("recommended_style"))

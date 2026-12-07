@@ -12,8 +12,11 @@ SYSTEM_PROMPT = """\
 ## 참고 광고에서 가져올 것
 구도·인물 배치·소품·색·톤·레이아웃·카피의 구조.
 
-## 가져오면 안 되는 것
-브랜드명·로고·슬로건 원문·가격/수치 주장·수상/인증. 브랜드 고유 요소는 excluded에 적고 자리표시로 바꾼다.
+## 가져오면 안 되는 것 (excluded)
+브랜드명·로고·슬로건 원문·효능/성과/비교 수치("98% 만족", "1위")·수상/인증·URL. 브랜드 고유 요소는 excluded에 적고 자리표시로 바꾼다.
+
+## 이벤트 조건 수치는 유지 (excluded 금지)
+인원·기간·할인율·가격·횟수("100명 추첨", "1개월 무료", "30% 할인", "첫 3회")는 광고의 알맹이다. excluded에 넣지 말고 copy_candidates·extra_lines에 그대로 쓴다.
 
 ## 이지툰 제약
 - 등장 캐릭터는 한 컷·인스타툰·상세 1명, 연재 2명. 조연은 장면 글로 그린다.
@@ -47,6 +50,7 @@ SYSTEM_PROMPT = """\
   "explain_device": {"on": false, "type": null, "reason": "한 줄"},
   "aspect": "1:1|4:5|9:16",
   "extra_lines": [{"role": "note|caution|cta", "text": "..."}],
+  "brand_colors": "주요 색 1~3개를 한글로 '+'로 연결 (예: '주황+흰'), 뚜렷하지 않으면 null",
   "excluded": ["참고 광고에서 일부러 뺀 것"]
 }
 ```
@@ -54,6 +58,7 @@ SYSTEM_PROMPT = """\
 ## extra_lines 규칙
 - 참고 광고의 헤드·서브 외 글자를 역할별로 분류 (note=부연 설명, caution=조건·주의, cta=행동 유도 버튼). 브랜드 고유 문구·수상/인증은 excluded에.
 - 최대 3개, 없으면 빈 배열 [].
+- 길이: note·caution 20자 이내, cta 14자 이내. 글자 수 제한 안에서 **완결된 문장**으로 쓴다 — 어미를 자르지 말 것("추첨" ✗ → "추첨해요" / "추첨으로 드려요" ○). 길면 내용을 줄이고 문장은 끝맺는다.
 """
 
 USER_PROMPT = """\
@@ -79,6 +84,7 @@ USER_PROMPT = """\
   "character_suggestion": {"type": "mascot", "count": 1, "note": "마스코트가 있으면 사진·이미지로 등록(주인공 1), 나머지 동물은 장면 글로 조연"},
   "explain_device": {"on": false, "type": null, "reason": "제품 특징 설명 필요 없음"},
   "extra_lines": [],
+  "brand_colors": "민트+노랑",
   "aspect": "1:1",
   "excluded": ["토실단 로고", "토실단 브랜드명"]
 }
@@ -96,7 +102,7 @@ USER_PROMPT = """\
   "product_features_hint": "운동하는 사람끼리 만나는 소개팅 앱, 사전예약 중",
   "target": "운동 좋아하는 2030 싱글",
   "copy_candidates": [
-    {"head": "사전예약 이벤트", "sub": "100명 추첨 1개월 무료!"},
+    {"head": "사전예약 이벤트", "sub": "100명 추첨 핏팅 플러스 1개월 무료"},
     {"head": "", "sub": ""},
     {"head": "", "sub": ""}
   ],
@@ -104,8 +110,9 @@ USER_PROMPT = """\
   "character_suggestion": {"type": "photo_real", "count": 1, "note": "실사 모델 사진 1명(운동복·정면) 권장, 커플 구성이면 연재툰(2명)"},
   "explain_device": {"on": false, "type": null, "reason": "제품 특징 설명 필요 없음"},
   "extra_lines": [{"role": "cta", "text": "사전예약은 프로필 링크에서"}],
+  "brand_colors": "주황+흰",
   "aspect": "4:5",
-  "excluded": ["핏팅 로고", "핏팅 브랜드명", "사전예약 100명 수치", "프로필 링크 URL"]
+  "excluded": ["핏팅 브랜드명", "프로필 링크 URL"]
 }
 ```
 

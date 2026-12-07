@@ -48,7 +48,6 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
   const [mood, setMood] = useState('ai_pick');
   const [showExtras, setShowExtras] = useState(false);
   const [target, setTarget] = useState('');
-  const [cta, setCta] = useState('');
   const [brandColors, setBrandColors] = useState('');
   const [avoid, setAvoid] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -125,7 +124,6 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
       setKeyMessage(ib.key_message || '');
       setMood(ib.mood || 'ai_pick');
       setTarget(ib.target_audience || '');
-      setCta(ib.cta || '');
       if (ib.extras) {
         setBrandColors(ib.extras.brand_colors || '');
         setAvoid(ib.extras.avoid || '');
@@ -147,6 +145,16 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         if (ib.visual_points_selected) setVpChecked(ib.visual_points_selected);
       }
     }
+    // (163) 저장된 부연 줄 복원 — 대본 생성 후 재마운트돼도 유지
+    // (158) 옛 추가 설정 CTA 값은 부연 CTA 줄이 비어 있을 때만 그 자리에 표시 (마이그레이션 없음)
+    const savedLines = Array.isArray(ib?.copy?.extra_lines) ? ib.copy.extra_lines.filter(el => el?.role) : [];
+    const restored = savedLines.map(el => ({ role: el.role, text: el.text || '' }));
+    if (ib?.cta && !restored.some(el => el.role === 'cta' && el.text.trim())) {
+      const rest = restored.filter(el => el.role !== 'cta');
+      restored.length = 0;
+      restored.push(...rest, { role: 'cta', text: ib.cta });
+    }
+    if (restored.length) setExtraLines(restored);
   }, [episodeId]);
 
   // ── 참고 광고 업로드 ──
@@ -178,6 +186,8 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
       if (data.message) setKeyMessage(data.message);
       if (data.product_features_hint) setProductInfo(data.product_features_hint);
       if (data.target) { setTarget(data.target); if (!showExtras) setShowExtras(true); }
+      // (159) 브랜드 색 — 비어 있을 때만
+      if (data.brand_colors && !brandColors.trim()) { setBrandColors(data.brand_colors); if (!showExtras) setShowExtras(true); }
 
       // extra_lines 프리필
       if (data.extra_lines?.length) {
@@ -231,7 +241,8 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         key_message: keyMessage.trim(),
         mood,
         target_audience: target.trim(),
-        cta: cta.trim(),
+        // (158) 행동 유도 문구 = 부연 문구의 CTA 줄
+        cta: (extraLines.find(el => el.role === 'cta')?.text || '').trim(),
         extras: Object.keys(extras).length ? extras : null,
       });
       setBriefResult(data);
@@ -417,6 +428,14 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
                         {c.sub && <span className="text-gray-500 dark:text-gray-400"> / {c.sub}</span>}
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {/* (159) 브랜드 색 */}
+                {refResult.brand_colors && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">브랜드 색</span>
+                    <span className="px-2 py-0.5 bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-700 text-[10px] font-bold rounded-full">{refResult.brand_colors}</span>
                   </div>
                 )}
 
@@ -638,12 +657,6 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
               <label className="text-[11px] font-bold text-gray-400 dark:text-gray-500 mb-1 block">타깃</label>
               <input type="text" value={target} onChange={e => setTarget(e.target.value)}
                 placeholder="예: 2030 여성, 반려동물 주인"
-                className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-xs text-ink-black dark:text-white" />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold text-gray-400 dark:text-gray-500 mb-1 block">CTA 문구</label>
-              <input type="text" value={cta} onChange={e => setCta(e.target.value)}
-                placeholder="예: 지금 주문하기, 매장 방문"
                 className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-lg bg-white dark:bg-zinc-800 text-xs text-ink-black dark:text-white" />
             </div>
             <div>

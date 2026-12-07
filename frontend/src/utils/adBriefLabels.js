@@ -42,6 +42,10 @@ export const STYLE_LABEL_KO = {
   fantasy_rpg: '판타지 RPG', cyberpunk: '네온 사이버펑크', storybook: '그림책풍',
   emotional_romance: '감성로맨스', marvel: '마블풍', western_fantasy: '서양판타지',
   bw_manga: '흑백 만화',
+  // (160) 예전 기획안에 남은 추천 키 — 스타일 목록엔 없지만 표시는 한글로
+  watercolor_fairy: '수채 동화풍', noir_shadow: '누아르', retro_90s: '90년대 레트로', sd_chibi: 'SD 캐릭터',
+  pop_art: '팝아트', flat_vector: '플랫 일러스트', classic_fairytale: '클래식 동화풍', dreamy_pastel: '몽환 파스텔',
+  urban_sketch: '어반 스케치', vintage_poster: '빈티지 포스터',
 };
 export const styleKo = (key) => STYLE_LABEL_KO[key] || key?.replace(/_/g, ' ') || '';
 

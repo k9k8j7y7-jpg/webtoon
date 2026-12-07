@@ -150,9 +150,19 @@ async def analyze_ref_brief(
             detail="참고 광고를 읽지 못했어요. 다른 캡처로 해 보세요",
         )
 
+    # (161) 응답 원문 로그 — 부연 잘림 등 사후 조사용 (2000자 절단)
+    try:
+        import json as _json
+        logger.info("ref_brief raw ep=%d: %s", episode_id,
+                    _json.dumps(result, ensure_ascii=False)[:2000])
+    except Exception:
+        pass
+
     # ── extra_lines 하위호환 (이전 프롬프트에 없던 필드) ──
     if "extra_lines" not in result:
         result["extra_lines"] = []
+    if "brand_colors" not in result:
+        result["brand_colors"] = None
 
     # ── 남은 횟수 재계산 (방금 성공 1회 반영) ──
     remaining_after = _remaining_today(db, current_user.id)

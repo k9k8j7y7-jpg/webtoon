@@ -330,7 +330,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
   const { loading: initialLoading, error: loadError, retry: retryLoad } = useGateLoad(loadAssets);
 
   // ⑧ 분위기→스타일 자동 선택 (광고 purpose, 스타일 미선택 시)
-  const MOOD_STYLE_MAP = { premium: 'emotional_romance', webtoon: 'korean_webtoon', humor: 'korean_webtoon', emotional: 'emotional_romance', photo_real: 'korean_webtoon', ai_pick: 'korean_webtoon' };
+  const MOOD_STYLE_MAP = { premium: 'emotional_romance', webtoon: 'korean_webtoon', humor: 'korean_webtoon', emotional: 'emotional_romance', photo_real: 'semi_realistic', realistic: 'semi_realistic', ai_pick: 'korean_webtoon' };
   useEffect(() => {
     if (!isAdPurpose || initialLoading) return;
     // 스타일이 이미 선택되어 있으면 스킵
@@ -341,7 +341,12 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     const mapped = charType === 'mascot' ? 'sd_gag' : (recommended || (mood && MOOD_STYLE_MAP[mood]) || 'korean_webtoon');
     api.put(`/projects/${projectId}/episodes/${episodeId}/style`, { preset_key: mapped })
       .then(({ data }) => setStyles(data))
-      .catch(() => {});
+      .catch((err) => {
+        // (160) 저장 실패를 삼키지 않음 — 사용자가 스타일을 직접 고르도록 안내
+        console.warn('recommended style apply failed', mapped, err.response?.data?.detail);
+        setToast('추천 스타일을 적용하지 못했어요 · 아래에서 직접 골라 주세요');
+        setTimeout(() => setToast(''), 4000);
+      });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdPurpose, styles?.preset_key, initialLoading]);
 
