@@ -2,10 +2,11 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import api, { pollJob } from '../../api/client';
 import { MyHowMadeCard } from '../HowMadeCard';
+import InpaintModal from './InpaintModal';
 import JobProgress from '../JobProgress';
 import BubbleOverlay, { BubbleMiniIcon, STYLE_ORDER, STYLE_LABELS } from '../BubbleOverlay';
 import { resolveBubbleStyle } from '../../utils/bubbleMapping';
-import { Image, RefreshCw, RotateCcw, Download, Check, AlertTriangle, MessageSquare, Save, X, ZoomIn, ChevronLeft, ChevronRight, ChevronDown, Pencil, SlidersHorizontal, ExternalLink, LayoutGrid, Share2, Film, Clapperboard, Play, Trash2 } from 'lucide-react';
+import { Image, RefreshCw, RotateCcw, Download, Check, AlertTriangle, MessageSquare, Save, X, ZoomIn, ChevronLeft, ChevronRight, ChevronDown, Pencil, SlidersHorizontal, ExternalLink, LayoutGrid, Share2, Film, Clapperboard, Play, Trash2, Eraser } from 'lucide-react';
 import MotionModal from '../MotionModal';
 import MotionPicker from '../MotionPicker';
 import ReelModal from '../ReelModal';
@@ -246,6 +247,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
     return `${API_BASE}${path.startsWith('/') ? '' : '/'}${path}?v=${cacheBuster}`;
   };
 
+  const [inpaintCut, setInpaintCut] = useState(null); // (166) 부분 수정 모달 대상 컷
   const loadCuts = async () => {
     const { data } = await api.get(`/projects/${projectId}/episodes/${episodeId}/cuts`);
     setCuts(data);
@@ -1319,6 +1321,17 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                     >
                       <Pencil size={11} /> <span className="hidden min-[400px]:inline">꾸미기</span>
                     </button>
+                    {gateStatus?.purpose === 'onecut_ad' && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setInpaintCut(cut); }}
+                        disabled={!!job}
+                        title="부분 수정 — 손·얼굴·소품처럼 깨진 부분만 네모로 골라 다시 그려요 (1패킷)"
+                        data-testid="inpaint-btn"
+                        className="flex items-center gap-0.5 h-8 px-2 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-full font-bold shadow-sm hover:bg-rose-200 dark:hover:bg-rose-900/50 text-[10px] transition-colors disabled:opacity-50"
+                      >
+                        <Eraser size={11} /> <span className="hidden min-[400px]:inline">부분 수정 · 1패킷</span>
+                      </button>
+                    )}
                     {cut.dialogue && cut.dialogue.length > 0 && (
                       <button
                         onClick={(e) => { e.stopPropagation(); openDialogueEditor(cut); }}
@@ -1487,6 +1500,16 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
         <div className="mt-6">
           <MyHowMadeCard episodeId={episodeId} collapsible />
         </div>
+      )}
+
+      {/* (166) 부분 수정 모달 */}
+      {inpaintCut && (
+        <InpaintModal
+          cut={inpaintCut}
+          toSrc={imageUrl}
+          onClose={() => setInpaintCut(null)}
+          onDone={async () => { setCacheBuster(Date.now()); await loadCuts(); }}
+        />
       )}
 
       {/* 이미지 라이트박스 모달 */}

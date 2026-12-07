@@ -35,7 +35,7 @@ def get_pending_cuts_count(
     current_user: User = Depends(get_current_user),
 ):
     """남은(미생성) 컷 수와 필요 패킷 수를 반환한다."""
-    episode = _get_episode_for_user(db, project_id, episode_id, current_user.id)
+    _get_episode_for_user(db, project_id, episode_id, current_user.id)  # 소유 확인
     pending = (
         db.query(Cut)
         .filter(Cut.episode_id == episode_id, Cut.status.in_(["pending", "invalidated", "regenerating"]))
@@ -198,6 +198,74 @@ async def regenerate_cut(
     run_job_in_background(background_tasks, job.job_id, _regen())
 
     return {"job_id": job.job_id, "packets_will_charge": 1}
+
+
+class InpaintRequest(BaseModel):
+    box: dict                      # {x, y, w, h} 0~1 정규화
+    note: str | None = None        # "손가락을 자연스럽게" (최대 200자)
+    force_error: bool = False      # 실패 경로 검증용 — 관리자·테스트 계정(u1)만
+
+
+_INPAINT_TEST_USER_IDS = {1}  # testuser1 (nightly_check TEST_USER_ID와 동일)
+
+
+@router.post("/images/cuts/{cut_id}/inpaint", status_code=202)
+async def inpaint_cut(
+    cut_id: str,
+    body: InpaintRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """(166) 이 부분만 다시 그리기 — 한 컷 광고 1차, 1패킷(성공 시 차감)."""
+    from app.images.inpaint import validate_box, overlaps_copy_area, run_inpaint
+
+    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
+    if not cut:
+        raise HTTPException(status_code=404, detail="Cut not found")
+    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
+    project = db.query(Project).filter(
+        Project.id == episode.project_id, Project.user_id == current_user.id
+    ).first() if episode else None
+    if not project:
+        raise HTTPException(status_code=404, detail="Cut not found")
+    if get_purpose(episode.gate_status) != "onecut_ad":
+        raise HTTPException(status_code=400, detail="부분 수정은 지금은 한 컷 광고만 할 수 있어요")
+    if not cut.image_url:
+        raise HTTPException(status_code=400, detail="먼저 그림을 만들어 주세요")
+    try:
+        box = validate_box(body.box)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    note = (body.note or "").strip()[:200] or None
+    force_error = bool(body.force_error) and (
+        getattr(current_user, "is_admin", False) or current_user.id in _INPAINT_TEST_USER_IDS
+    )
+
+    set_api_purpose("inpaint")
+    set_api_user(current_user.id)
+    set_api_episode(cut.episode_id)
+    require_packets(current_user.id, 1, db)
+
+    job = create_job(total=1)
+    uid = current_user.id
+
+    async def _inpaint():
+        bg_db = SessionLocal()
+        try:
+            return await run_inpaint(cut_id, box, note, uid, bg_db, force_error=force_error)
+        except Exception:
+            bg_db.rollback()
+            raise
+        finally:
+            bg_db.close()
+
+    run_job_in_background(background_tasks, job.job_id, _inpaint())
+    return {
+        "job_id": job.job_id,
+        "packets_will_charge": 1,
+        "copy_overlap": overlaps_copy_area(box, (cut.spec or {}).get("copy_text_boxes")),
+    }
 
 
 @router.delete("/cuts/{cut_id}/drama-level")

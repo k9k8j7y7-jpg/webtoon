@@ -176,6 +176,56 @@ class OpenAIImageAdapter(ImageAdapter):
 
         raise last_error
 
+    async def edit_with_mask(
+        self,
+        image_bytes: bytes,
+        mask_bytes: bytes,
+        prompt: str,
+        size: str,
+    ) -> ImageResult:
+        """(166) 마스크 인페인팅 — mask의 투명(alpha=0) 영역만 다시 그린다. 재시도 없음(실패는 호출부가 처리)."""
+        img = io.BytesIO(image_bytes); img.name = "image.png"
+        mask = io.BytesIO(mask_bytes); mask.name = "mask.png"
+        t0 = time.time()
+        try:
+            response = await asyncio.to_thread(
+                self._client.images.edit,
+                model=GPT_IMAGE_MODEL,
+                image=img,
+                mask=mask,
+                prompt=prompt,
+                size=size,
+                quality="high",
+                n=1,
+            )
+        except Exception as e:
+            try:
+                from app.costs.recorder import record_api_call
+                record_api_call(
+                    provider="openai", model=GPT_IMAGE_MODEL, kind="image",
+                    units={"ref_images": 1}, duration_ms=int((time.time() - t0) * 1000),
+                    status="error", error_code=type(e).__name__,
+                )
+            except Exception:
+                pass
+            raise
+        duration_ms = int((time.time() - t0) * 1000)
+        img_data = base64.b64decode(response.data[0].b64_json)
+        try:
+            from app.costs.recorder import record_api_call
+            units = {"ref_images": 1}
+            usage = getattr(response, "usage", None)
+            if usage:
+                units["tokens_out"] = getattr(usage, "output_tokens", 0) or 0
+                units["tokens_in"] = getattr(usage, "input_tokens", 0) or 0
+            record_api_call(
+                provider="openai", model=GPT_IMAGE_MODEL, kind="image",
+                units=units, duration_ms=duration_ms,
+            )
+        except Exception:
+            pass
+        return ImageResult(image_bytes=img_data, seed=0, model=GPT_IMAGE_MODEL, mime_type="image/png")
+
     async def generate_character_sheet(
         self,
         character_description: str,
