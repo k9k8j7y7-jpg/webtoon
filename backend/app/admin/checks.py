@@ -5,7 +5,7 @@ run_all_checks() → admin_checks 테이블에 저장 + 결과 리스트 반환.
 
 import logging
 import shutil
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import text
@@ -21,7 +21,7 @@ CHECK_KO = {
     "packet_ledger":  {"label": "패킷 원장",       "desc": "잔액 vs 거래 합계 불일치"},
     "api_errors":     {"label": "API 오류",        "desc": "24시간 내 API 에러"},
     "inquiries":      {"label": "미답변 문의",     "desc": "대기 중인 문의"},
-    "exchange_rate":  {"label": "환율",            "desc": "오늘 USD/KRW 환율"},
+    "exchange_rate":  {"label": "환율",            "desc": "최근 4일 안 USD/KRW 환율"},
     "prices_missing": {"label": "단가 누락",       "desc": "api_prices 미등록 모델"},
     "apache_config":  {"label": "Apache 설정",     "desc": "리버스 프록시 정상 여부"},
     # 봇 전용 점검 (nightly_check.py)
@@ -200,17 +200,30 @@ def check_inquiries(db: Session) -> dict:
         return {"key": "inquiries", "status": "fail", "value": "오류", "detail": str(e)}
 
 
-def check_exchange_rate(db: Session) -> dict:
-    """오늘 환율 존재 여부."""
+EXCHANGE_RATE_MAX_AGE_DAYS = 4  # (170) 토·일·공휴일엔 발표 없음 → 최근 4일 안 값이면 정상
+
+
+def check_exchange_rate(db: Session, today=None) -> dict:
+    """최근 환율 존재 여부. 4일 안 값이면 ok, 넘으면 warn."""
     try:
-        today = datetime.utcnow().date()
+        today = today or datetime.utcnow().date()
         row = db.execute(
-            text("SELECT usd_krw FROM exchange_rates WHERE date = :d"),
+            text("SELECT date, usd_krw FROM exchange_rates WHERE date <= :d ORDER BY date DESC LIMIT 1"),
             {"d": today},
         ).fetchone()
-        if row:
-            return {"key": "exchange_rate", "status": "ok", "value": str(row[0]), "detail": f"today={today}"}
-        return {"key": "exchange_rate", "status": "warn", "value": "missing", "detail": f"no rate for {today}"}
+        if not row:
+            return {"key": "exchange_rate", "status": "warn", "value": "missing", "detail": "환율 기록 없음"}
+        rate_date = row[0]
+        if isinstance(rate_date, str):
+            rate_date = date.fromisoformat(rate_date[:10])
+        elif isinstance(rate_date, datetime):
+            rate_date = rate_date.date()
+        age = (today - rate_date).days
+        if age <= EXCHANGE_RATE_MAX_AGE_DAYS:
+            detail = f"오늘 환율 ({rate_date})" if age == 0 else f"{age}일 전 환율 사용(토·일 정상) ({rate_date})"
+            return {"key": "exchange_rate", "status": "ok", "value": str(row[1]), "detail": detail}
+        return {"key": "exchange_rate", "status": "warn", "value": str(row[1]),
+                "detail": f"환율 {age}일째 갱신 없음 (마지막 {rate_date})"}
     except Exception as e:
         return {"key": "exchange_rate", "status": "fail", "value": "error", "detail": str(e)}
 

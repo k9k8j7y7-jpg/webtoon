@@ -1435,8 +1435,11 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                 })()}
                 {/* 카피 신고 (onecut_ad, 이미지 있는 컷만) */}
                 {gateStatus?.purpose === 'onecut_ad' && cut.image_url && !cut.spec?.copy_reported_versions?.includes(cut.spec?.generation?.version ?? cut.version) && (
-                  <div className="mt-1.5 text-[10px] text-zinc-400 dark:text-zinc-500">
-                    글자가 틀리면 패킷을 돌려드려요 ·{' '}
+                  <div className={`mt-1.5 text-[10px] ${cut.spec?.generation?.copy_check?.brand_logo ? 'text-orange-500 dark:text-orange-400' : 'text-zinc-400 dark:text-zinc-500'}`}>
+                    {cut.spec?.generation?.copy_check?.brand_logo
+                      ? '타사 로고가 보여요 — 다시 그리면 패킷을 돌려드려요'
+                      : '글자가 틀리면 패킷을 돌려드려요'}
+                    {' · '}
                     <button
                       onClick={async (e) => {
                         e.stopPropagation();
@@ -1444,9 +1447,9 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                           setError('');
                           const { data } = await api.post(`/cuts/${cut.cut_id}/copy-report`);
                           if (data.ok) {
-                            setToastMsg('글자는 정확해요. 다른 이유면 다시 그리기(1패킷)로 새로 만들어 보세요!'); setTimeout(() => setToastMsg(''), 4000);
+                            setToastMsg('글자·로고 모두 문제없어 보여요. 다른 이유면 다시 그리기(1패킷)로 새로 만들어 보세요!'); setTimeout(() => setToastMsg(''), 4000);
                           } else {
-                            setToastMsg('신고 완료, 패킷을 돌려드렸어요'); setTimeout(() => setToastMsg(''), 4000);
+                            setToastMsg('패킷을 돌려드리고 새로 그리고 있어요'); setTimeout(() => setToastMsg(''), 4000);
                             if (data.job_id) {
                               setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 1 } });
                               await pollJob(data.job_id, setJob);
@@ -1463,7 +1466,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                       }}
                       className="text-indigo-500 dark:text-indigo-400 hover:underline font-bold"
                     >
-                      글자가 틀렸나요?
+                      {cut.spec?.generation?.copy_check?.brand_logo ? '다시 그리기' : '글자가 틀렸나요?'}
                     </button>
                   </div>
                 )}

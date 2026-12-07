@@ -222,6 +222,12 @@ def build_cut_prompt(
             "or brand marks in the background. Words in the scene description are descriptive only "
             "and must not appear as lettering"
         )
+        # (167) 옷·신발·소품의 타사 로고 금지 — 배경 글자 금지가 옷·소품엔 안 먹힘 (바레튼 나이키)
+        parts.append(
+            "No real-world brand logos, trademarks, or brand names anywhere — clothing, shoes, bags, "
+            "bottles, equipment and signage must be generic and unbranded"
+            + (" (the advertised product keeps its own label exactly as in its reference image)" if product_desc else "")
+        )
 
     # ── 3.3. 연출 효과 (drama.py에서 생성된 extra_prompt) ──
     if extra_prompt:

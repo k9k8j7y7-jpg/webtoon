@@ -368,7 +368,8 @@ async def copy_report(
     cut.spec = updated_spec
     db.flush()
 
-    if check.get("head_ok", True) and check.get("sub_ok", True):
+    # (167) 타사 로고도 글자 오류와 같은 환불·재생성 경로 (상세페이지는 OCR 검사라 해당 없음)
+    if check.get("head_ok", True) and check.get("sub_ok", True) and not check.get("brand_logo", False):
         # 글자가 맞음
         db.commit()
         return {"ok": True, "message": "글자는 정확해요", "check": check}

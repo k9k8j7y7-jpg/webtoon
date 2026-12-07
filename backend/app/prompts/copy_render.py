@@ -101,6 +101,10 @@ def check_copy_text(
             f'"head_ok": true/false (does the image contain exactly \'{expected_head}\'?), '
             f'"sub_ok": true/false (does the image contain exactly \'{expected_sub}\'?)'
             f"{_el_checks}"
+            ', "brand_logo": true/false (is any real-world brand logo or trademark visible, '
+            "e.g. Nike swoosh, Adidas stripes, on clothing, shoes, bags, bottles, equipment or signs? "
+            "The advertised product's own label does not count), "
+            '"brand_logo_where": "where and which logo, empty if none"'
             "}. "
             "Compare character by character. A single wrong character means false. ONLY JSON."
         )
@@ -138,11 +142,14 @@ def check_copy_text(
             "sub_ok": bool(result.get("sub_ok", True)),
             "found_text": result.get("found_text", ""),
             "extra_ok": _extra_ok,
+            "brand_logo": bool(result.get("brand_logo", False)),
+            "brand_logo_where": (result.get("brand_logo_where") or "") if result.get("brand_logo") else "",
         }
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning("copy text check failed (pass-through): %s", e)
-        return {"head_ok": True, "sub_ok": True, "found_text": f"check_error: {e}", "extra_ok": []}
+        return {"head_ok": True, "sub_ok": True, "found_text": f"check_error: {e}", "extra_ok": [],
+                "brand_logo": False, "brand_logo_where": ""}
 
 
 def check_anatomy(image_bytes: bytes) -> dict:
