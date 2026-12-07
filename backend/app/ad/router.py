@@ -152,7 +152,6 @@ async def analyze_ref_brief(
 
     # (161) 응답 원문 로그 — 부연 잘림 등 사후 조사용 (2000자 절단)
     try:
-        import json as _json
         logger.info("ref_brief raw ep=%d: %s", episode_id,
                     _json.dumps(result, ensure_ascii=False)[:2000])
     except Exception:
