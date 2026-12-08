@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.auth.deps import get_current_user
 from app.users.models import User
-from app.projects.models import Project, Episode, Series
+from app.projects.models import Episode, Series
 from app.script.service import generate_script, extract_character_names, extract_location_names
 from app.workflow.gate import approve_gate, get_gate_number, is_ad_episode, get_purpose
 from app.workflow.service import compute_invalidation_scope, invalidate_from_gate
@@ -286,20 +286,6 @@ async def get_episode_status(
 
 
 def _get_episode_for_user(db: Session, project_id: int, episode_id: int, user_id: int) -> Episode:
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None))
-        .first()
-    )
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-
-    episode = (
-        db.query(Episode)
-        .filter(Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None))
-        .first()
-    )
-    if not episode:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
-
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)

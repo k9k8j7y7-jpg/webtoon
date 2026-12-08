@@ -1,6 +1,5 @@
 """게이트 3 — 제품 자산 엔드포인트."""
 
-import os
 import logging
 from pathlib import Path
 
@@ -40,6 +39,16 @@ class ProductUpdate(BaseModel):
     size_hint: str | None = None
     size_ratio: float | None = None
     label_text: str | None = None
+
+
+def _get_writable_product(db: Session, product_id: int, user_id: int) -> Product:
+    """(178) 쓰기·생성용 — 소유자 + 에피소드·프로젝트 삭제 아님. 아니면 404."""
+    from app.projects.access import load_episode_of
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    load_episode_of(db, product.episode_id, user_id, "Product")
+    return product
 
 
 @router.get("/projects/{project_id}/episodes/{episode_id}/products")
@@ -100,9 +109,7 @@ async def update_product(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
+    product = _get_writable_product(db, product_id, current_user.id)  # (178) 소유자·삭제 가드
     if body.name is not None:
         product.name = body.name
     if body.name_ko is not None:
@@ -134,9 +141,7 @@ async def delete_product(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
+    product = _get_writable_product(db, product_id, current_user.id)  # (178) 소유자·삭제 가드
     db.delete(product)
     db.commit()
     return {"deleted": True}
@@ -150,9 +155,7 @@ async def upload_product_photo(
     current_user: User = Depends(get_current_user),
 ):
     """제품 참고 사진 업로드 (일반 이미지 — 참조 생성용)."""
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
+    product = _get_writable_product(db, product_id, current_user.id)  # (178) 소유자·삭제 가드
 
     from app.image_util import validate_and_process
 
@@ -188,9 +191,7 @@ async def upload_holding_photo(
     current_user: User = Depends(get_current_user),
 ):
     """들고 찍은 사진 업로드 (크기 비율 측정용, 일반 이미지)."""
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
+    product = _get_writable_product(db, product_id, current_user.id)  # (178) 소유자·삭제 가드
 
     from app.image_util import validate_and_process
     raw = await file.read()
@@ -221,9 +222,7 @@ async def analyze_product(
     current_user: User = Depends(get_current_user),
 ):
     """제품 사진 비전 분석 (0패킷). 결과를 제안으로 반환, 저장은 PUT으로."""
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
+    product = _get_writable_product(db, product_id, current_user.id)  # (178) 소유자·삭제 가드
     if not product.photo_url:
         raise HTTPException(status_code=400, detail="제품 사진을 먼저 업로드해주세요")
 
@@ -366,9 +365,7 @@ async def generate_product_sheet(
     current_user: User = Depends(get_current_user),
 ):
     """제품 사진 → 스타일 변환 시트 생성 (1패킷)."""
-    product = db.query(Product).filter(Product.id == product_id).first()
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
+    product = _get_writable_product(db, product_id, current_user.id)  # (178) 소유자·삭제 가드
     if not product.photo_url:
         raise HTTPException(status_code=400, detail="제품 사진을 먼저 업로드해주세요")
 
@@ -444,7 +441,6 @@ async def generate_product_sheet(
     product.status = "approved"
 
     # 패킷 차감
-    project = db.query(Project).filter(Project.id == episode.project_id).first()
     gen_log = GenerationLog(
         episode_id=product.episode_id,
         project_id=episode.project_id,
@@ -529,7 +525,7 @@ async def upload_product_photo_kind(
     """
     if kind not in PRODUCT_PHOTO_KINDS:
         raise HTTPException(status_code=400, detail=f"kind must be one of {PRODUCT_PHOTO_KINDS}")
-    product = _get_owned_product(db, product_id, current_user.id)
+    product = _get_writable_product(db, product_id, current_user.id)  # (178)
 
     from app.image_util import validate_and_process
     raw = await file.read()
@@ -567,7 +563,7 @@ async def delete_product_photo(
     current_user: User = Depends(get_current_user),
 ):
     """선택 사진 삭제. front는 필수라 삭제 대신 교체(POST kind=front)."""
-    product = _get_owned_product(db, product_id, current_user.id)
+    product = _get_writable_product(db, product_id, current_user.id)  # (178)
     row = db.query(ProductPhoto).filter(
         ProductPhoto.id == photo_id, ProductPhoto.product_id == product_id
     ).first()
@@ -600,14 +596,6 @@ def _is_photo_newer(product: Product) -> bool:
 
 
 def _get_episode_for_user(db, project_id, episode_id, user_id):
-    project = db.query(Project).filter(
-        Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None)
-    ).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    episode = db.query(Episode).filter(
-        Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None)
-    ).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)

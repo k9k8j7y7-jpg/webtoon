@@ -550,23 +550,9 @@ async def approve_planning(
 
 
 def _get_episode_for_user(db: Session, project_id: int, episode_id: int, user_id: int) -> Episode:
-    project = (
-        db.query(Project)
-        .filter(Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None))
-        .first()
-    )
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-
-    episode = (
-        db.query(Episode)
-        .filter(Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None))
-        .first()
-    )
-    if not episode:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
-
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)
 
 
 # ── 광고 기획안 ──
@@ -600,7 +586,6 @@ async def create_ad_brief(
 
     import json as _json
     from app.prompts.ad_brief import generate_ad_brief as _gen
-    from app.workflow.gate import set_idea_brief as _set_brief
 
     gate_status = episode.gate_status
     # 복사본에서 수정 — 제자리 수정 시 SQLAlchemy JSON 변경 감지 실패로 저장 누락
@@ -703,7 +688,6 @@ async def enrich_product(
         from app.adapters.gemini import get_client, AI_TOKENS_SHORT, parse_ai_json
 
         client = get_client()
-        query = f"{body.name} 제품 특징 성분 활용법"
         prompt = (
             f"제품명: {body.name}\n"
             f"사용자 입력: {body.info}\n\n"

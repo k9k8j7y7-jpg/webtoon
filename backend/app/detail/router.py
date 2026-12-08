@@ -17,8 +17,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user
 from app.database import get_db
-from app.projects.models import Episode, Project
-from app.storyboard.models import Cut
+from app.projects.models import Episode
+from app.projects.access import get_cut_for_user
 from app.users.models import User
 from app.workflow.gate import approve_gate, get_gate_number, get_purpose
 
@@ -57,16 +57,8 @@ class SectionPatch(BaseModel):
 
 
 def _get_detail_episode(db: Session, project_id: int, episode_id: int, user_id: int) -> Episode:
-    project = db.query(Project).filter(
-        Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None)
-    ).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    ep = db.query(Episode).filter(
-        Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None)
-    ).first()
-    if not ep:
-        raise HTTPException(status_code=404, detail="Episode not found")
+    from app.projects.access import load_episode_for_user  # (178) 공통 가드
+    ep = load_episode_for_user(db, episode_id, user_id, project_id)
     if get_purpose(ep.gate_status or {}) != "detail_page":
         raise HTTPException(status_code=400, detail="상세페이지 작품이 아니에요")
     return ep
@@ -217,12 +209,7 @@ async def patch_detail_section(
     current_user: User = Depends(get_current_user),
 ):
     """완성 단계 섹션 수정 (제목·본문·캐릭터 칩) — 0패킷. 다시 그리기는 POST /cuts/{id}/regenerate."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
-    ep = db.query(Episode).filter(Episode.id == cut.episode_id, Episode.deleted_at.is_(None)).first()
-    if not ep:
-        raise HTTPException(status_code=404, detail="Episode not found")
+    cut, ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
     _get_detail_episode(db, ep.project_id, ep.id, current_user.id)  # 소유·용도 확인
     spec = copy.deepcopy(cut.spec or {})
     if spec.get("kind") != "detail_section":

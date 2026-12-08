@@ -11,7 +11,8 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.database import get_db
 from app.auth.deps import get_current_user
 from app.users.models import User
-from app.projects.models import Project, Episode, Series
+from app.projects.models import Episode, Series
+from app.projects.access import get_cut_for_user
 from app.storyboard.models import Cut
 from app.characters.models import Character, EpisodeCharacter
 from app.storyboard.service import (
@@ -271,9 +272,7 @@ async def update_cut(
     current_user: User = Depends(get_current_user),
 ):
     """컷 수정 (앵글·대사·emphasis). 아직 이미지 전이라 무효화 없음."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     # deepcopy — auto_add_mentioned_characters가 characters 리스트를 제자리 append
     spec = copy.deepcopy(cut.spec)
@@ -308,13 +307,10 @@ async def update_cut_device(
     """설명 컷 장치·라벨 변경 (explain 컷 전용)."""
     from app.prompts.explain import VALID_DEVICES
 
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, episode = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     # onecut_ad: device 없는 컷도 변경 가능 (장치 추가/해제)
     from app.workflow.gate import get_purpose as _gp_dev
-    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
     _purpose_dev = _gp_dev(episode.gate_status) if episode else "story"
     spec = copy.deepcopy(cut.spec)
     if spec.get("kind") != "explain" and _purpose_dev != "onecut_ad":
@@ -527,9 +523,7 @@ async def update_cut_dialogue(
     current_user: User = Depends(get_current_user),
 ):
     """대사·효과음 수정 → 재조판 (이미지 재생성 없음, 과금 없음)."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     spec = dict(cut.spec)
     spec["dialogue"] = body.dialogue
@@ -605,14 +599,9 @@ async def rewrite_action(
     current_user: User = Depends(get_current_user),
 ):
     """컷 지문을 AI로 재작성한다. 저장하지 않음 — 프론트가 결과를 편집칸에 채움."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, episode = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     spec = cut.spec or {}
-
-    # 에피소드 정보
-    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
 
     # 시리즈 화자 정보 (연작 회차인 경우)
     narrator_block = ""
@@ -850,10 +839,6 @@ async def get_prompt_preview(
 
 
 def _get_episode_for_user(db, project_id, episode_id, user_id):
-    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None)).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    episode = db.query(Episode).filter(Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None)).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)

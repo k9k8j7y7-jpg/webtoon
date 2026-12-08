@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.auth.deps import get_current_user
 from app.users.models import User
-from app.projects.models import Project, Episode
 from app.styles.models import Style, STYLE_PRESETS
 from app.workflow.gate import get_gate_number
 
@@ -87,10 +86,6 @@ async def get_style(
 
 
 def _get_episode_for_user(db, project_id, episode_id, user_id):
-    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None)).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    episode = db.query(Episode).filter(Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None)).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)

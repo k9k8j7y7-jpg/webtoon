@@ -1,6 +1,7 @@
 """모션 웹툰 라우터 — POST/DELETE/GET /cuts/{id}/motion."""
 
 import logging
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import BaseModel
@@ -12,11 +13,13 @@ from app.users.models import User
 from app.storyboard.models import Cut
 from app.characters.models import Character, EpisodeCharacter
 from app.projects.models import Episode
+from app.projects.access import get_cut_for_user, load_episode_for_user
 from app.packets.service import require_packets
 from app.jobs import create_job, get_job, run_job_in_background
 from app.config import get_settings
+from app.storage import LOCAL_STORAGE_DIR
 from app.workflow.gate import get_gate_number, get_aspect_ratio
-from app.costs.recorder import set_api_purpose, set_api_user, set_api_episode
+from app.costs.recorder import set_api_purpose, set_api_user
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -46,13 +49,7 @@ async def create_motion(
     set_api_purpose("motion")
     set_api_user(current_user.id)
 
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
-
-    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
+    cut, episode = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     gate = get_gate_number(episode.gate_status)
     if gate < 5:
@@ -201,9 +198,7 @@ async def select_motion(
     current_user: User = Depends(get_current_user),
 ):
     """후보 선택."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     spec = dict(cut.spec)
     motion = spec.get("motion", {})
@@ -241,9 +236,7 @@ async def delete_motion(
     current_user: User = Depends(get_current_user),
 ):
     """모션 삭제 (이미지는 유지)."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     spec = dict(cut.spec)
     motion = spec.get("motion")
@@ -311,11 +304,7 @@ async def create_reel(
     current_user: User = Depends(get_current_user),
 ):
     """릴스 영상(컷 이어붙이기 9:16 MP4) 생성."""
-    episode = db.query(Episode).filter(
-        Episode.id == episode_id, Episode.project_id == project_id,
-    ).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
+    episode = load_episode_for_user(db, episode_id, current_user.id, project_id)  # (178) 소유자·삭제 가드
 
     gate = get_gate_number(episode.gate_status)
     if gate < 5:
@@ -425,11 +414,7 @@ async def delete_reel(
     current_user: User = Depends(get_current_user),
 ):
     """릴스 삭제."""
-    episode = db.query(Episode).filter(
-        Episode.id == episode_id, Episode.project_id == project_id,
-    ).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
+    episode = load_episode_for_user(db, episode_id, current_user.id, project_id)  # (178) 소유자·삭제 가드
 
     gs = dict(episode.gate_status or {})
     reel = gs.get("reel", {})

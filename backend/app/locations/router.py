@@ -1,6 +1,5 @@
 """게이트 3 — 장소 엔드포인트. API-Spec 5장."""
 
-import re
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, UploadFile, File
 from pydantic import BaseModel
@@ -9,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.auth.deps import get_current_user
 from app.users.models import User
-from app.projects.models import Project, Episode
+from app.projects.models import Episode
 from app.locations.models import Location
 from app.locations.service import (
     generate_location_images,
@@ -35,6 +34,16 @@ class LocationUpdateRequest(BaseModel):
     name: str | None = None
     description: str | None = None
     mood_notes: str | None = None
+
+
+def _get_writable_location(db: Session, location_id: int, user_id: int) -> Location:
+    """(178) 쓰기·생성용 — 소유자 + 에피소드·프로젝트 삭제 아님. 아니면 404."""
+    from app.projects.access import load_episode_of
+    location = db.query(Location).filter(Location.id == location_id).first()
+    if not location:
+        raise HTTPException(status_code=404, detail="Location not found")
+    load_episode_of(db, location.episode_id, user_id, "Location")
+    return location
 
 
 @router.get("/projects/{project_id}/episodes/{episode_id}/locations/suggest")
@@ -142,9 +151,7 @@ async def update_location(
     current_user: User = Depends(get_current_user),
 ):
     """장소 이름·묘사·분위기 수정 + 영문 스펙 자동 재생성."""
-    location = db.query(Location).filter(Location.id == location_id).first()
-    if not location:
-        raise HTTPException(status_code=404, detail="Location not found")
+    location = _get_writable_location(db, location_id, current_user.id)  # (178) 소유자·삭제 가드
 
     changed = False
     if body.name is not None and body.name != location.name:
@@ -190,9 +197,7 @@ async def regenerate_location(
     set_api_purpose("location")
     set_api_user(current_user.id)
 
-    location = db.query(Location).filter(Location.id == location_id).first()
-    if not location:
-        raise HTTPException(status_code=404, detail="Location not found")
+    location = _get_writable_location(db, location_id, current_user.id)  # (178) 소유자·삭제 가드
 
     # 패킷 사전 확인: 장소 재생성 = 1패킷
     require_packets(current_user.id, 1, db)
@@ -295,9 +300,7 @@ async def upload_location_photo(
     current_user: User = Depends(get_current_user),
 ):
     """장소 참고 사진 업로드 → 비전으로 묘사 추출 (무료, 이미지 변환은 옵션)."""
-    location = db.query(Location).filter(Location.id == location_id).first()
-    if not location:
-        raise HTTPException(status_code=404, detail="Location not found")
+    location = _get_writable_location(db, location_id, current_user.id)  # (178) 소유자·삭제 가드
 
     from app.image_util import validate_and_process
 
@@ -322,7 +325,7 @@ async def upload_location_photo(
     db.commit()
 
     # 비전으로 묘사 추출 (패킷 무료) — 이미지 변환은 하지 않음
-    spatial_desc = await extract_photo_description(location, db)
+    await extract_photo_description(location, db)
 
     return {
         "id": location.id,
@@ -340,9 +343,7 @@ async def reconvert_location_photo(
     current_user: User = Depends(get_current_user),
 ):
     """장소 사진 재변환 (1패킷)."""
-    location = db.query(Location).filter(Location.id == location_id).first()
-    if not location:
-        raise HTTPException(status_code=404, detail="Location not found")
+    location = _get_writable_location(db, location_id, current_user.id)  # (178) 소유자·삭제 가드
     if not location.reference_photo_url:
         raise HTTPException(status_code=400, detail="업로드된 사진이 없습니다")
 
@@ -368,9 +369,7 @@ async def delete_location_photo(
     current_user: User = Depends(get_current_user),
 ):
     """장소 참고 사진 삭제 (AI 생성 레퍼런스로 되돌림)."""
-    location = db.query(Location).filter(Location.id == location_id).first()
-    if not location:
-        raise HTTPException(status_code=404, detail="Location not found")
+    location = _get_writable_location(db, location_id, current_user.id)  # (178) 소유자·삭제 가드
 
     location.reference_photo_url = None
     location.converted_photo_url = None
@@ -386,9 +385,7 @@ async def delete_location(
     current_user: User = Depends(get_current_user),
 ):
     """장소 삭제. 컷이 참조 중이면 거부."""
-    location = db.query(Location).filter(Location.id == location_id).first()
-    if not location:
-        raise HTTPException(status_code=404, detail="Location not found")
+    location = _get_writable_location(db, location_id, current_user.id)  # (178) 소유자·삭제 가드
 
     from app.storyboard.models import Cut
     # 이 장소를 참조하는 컷 수 확인
@@ -417,10 +414,6 @@ async def delete_location(
 
 
 def _get_episode_for_user(db, project_id, episode_id, user_id):
-    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None)).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    episode = db.query(Episode).filter(Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None)).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)

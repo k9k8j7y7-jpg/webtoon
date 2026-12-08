@@ -8,14 +8,14 @@ import json as _json
 import logging
 from datetime import date, timezone, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.auth.deps import get_current_user
 from app.users.models import User
-from app.projects.models import Project, Episode
+from app.projects.models import Episode
 from app.costs.recorder import set_api_purpose, set_api_user, set_api_episode
 
 logger = logging.getLogger(__name__)
@@ -53,20 +53,8 @@ def _remaining_today(db: Session, user_id: int) -> int:
 
 
 def _get_episode(db: Session, episode_id: int, user_id: int) -> Episode:
-    episode = (
-        db.query(Episode)
-        .join(Project, Project.id == Episode.project_id)
-        .filter(
-            Episode.id == episode_id,
-            Project.user_id == user_id,
-            Project.deleted_at.is_(None),
-            Episode.deleted_at.is_(None),
-        )
-        .first()
-    )
-    if not episode:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
-    return episode
+    from app.projects.access import load_episode_for_user  # (178) 공통 가드
+    return load_episode_for_user(db, episode_id, user_id)
 
 
 @router.post("/ref-brief")

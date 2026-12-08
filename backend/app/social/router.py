@@ -25,20 +25,8 @@ router = APIRouter(tags=["social"])
 
 
 def _get_own_episode(db: Session, episode_id: int, user: User) -> Episode:
-    episode = (
-        db.query(Episode)
-        .join(Project, Episode.project_id == Project.id)
-        .filter(
-            Episode.id == episode_id,
-            Episode.deleted_at == None,
-            Project.deleted_at == None,
-            Project.user_id == user.id,
-        )
-        .first()
-    )
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return episode
+    from app.projects.access import load_episode_for_user  # (178) 공통 가드
+    return load_episode_for_user(db, episode_id, user.id)
 
 
 def _publish_state(episode: Episode) -> dict:

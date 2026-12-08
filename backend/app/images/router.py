@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db, SessionLocal
 from app.auth.deps import get_current_user
 from app.users.models import User
-from app.projects.models import Project, Episode
+from app.projects.access import get_cut_for_user
 from app.storyboard.models import Cut
 from app.images.service import generate_all_cuts, generate_cut_image
 from app.jobs import create_job, run_job_in_background
@@ -109,13 +109,7 @@ async def regenerate_cut(
     current_user: User = Depends(get_current_user),
 ):
     """부분 재생성. 컷 하나만 재생성."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
-
-    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
+    cut, episode = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     # Cost recording context
     set_api_purpose(get_purpose(episode.gate_status))
@@ -220,15 +214,7 @@ async def inpaint_cut(
     """(166) 이 부분만 다시 그리기 — 한 컷 광고 1차, 1패킷(성공 시 차감)."""
     from app.images.inpaint import validate_box, overlaps_copy_area, run_inpaint
 
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
-    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
-    project = db.query(Project).filter(
-        Project.id == episode.project_id, Project.user_id == current_user.id
-    ).first() if episode else None
-    if not project:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, episode = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
     if get_purpose(episode.gate_status) != "onecut_ad":
         raise HTTPException(status_code=400, detail="부분 수정은 지금은 한 컷 광고만 할 수 있어요")
     if not cut.image_url:
@@ -275,9 +261,7 @@ async def clear_drama_level(
     current_user: User = Depends(get_current_user),
 ):
     """컷의 연출 강도 덮어쓰기를 제거한다 (에피소드 기본값으로 되돌리기)."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
     spec = dict(cut.spec)
     if "drama_level" in spec:
         del spec["drama_level"]
@@ -294,9 +278,7 @@ async def update_dialogue(
     current_user: User = Depends(get_current_user),
 ):
     """대사만 수정 → 재조판 (이미지 재생성 없음, 과금 없음)."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     spec = dict(cut.spec)
     dialogue = body.get("dialogue", [])
@@ -339,9 +321,7 @@ async def revert_cut(
     current_user: User = Depends(get_current_user),
 ):
     """직전 버전으로 되돌리기 1단계."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
+    cut, _ep = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     if not cut.prev_image_url:
         raise HTTPException(status_code=400, detail="No previous version to revert to")
@@ -370,20 +350,7 @@ async def copy_report(
     current_user: User = Depends(get_current_user),
 ):
     """카피 글자 오류 신고: 비전 검사 → 틀림이면 환불 + 재생성, 맞으면 200."""
-    cut = db.query(Cut).filter(Cut.cut_id == cut_id).first()
-    if not cut:
-        raise HTTPException(status_code=404, detail="Cut not found")
-
-    episode = db.query(Episode).filter(Episode.id == cut.episode_id).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-
-    # 프로젝트 소유 확인
-    project = db.query(Project).filter(
-        Project.id == episode.project_id, Project.user_id == current_user.id
-    ).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    cut, episode = get_cut_for_user(db, cut_id, current_user.id)  # (178) 소유자·삭제 가드
 
     # onecut_ad 전용
     from app.workflow.gate import get_purpose, get_idea_brief
@@ -496,10 +463,6 @@ async def copy_report(
 
 
 def _get_episode_for_user(db, project_id, episode_id, user_id):
-    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user_id, Project.deleted_at.is_(None)).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    episode = db.query(Episode).filter(Episode.id == episode_id, Episode.project_id == project_id, Episode.deleted_at.is_(None)).first()
-    if not episode:
-        raise HTTPException(status_code=404, detail="Episode not found")
-    return episode
+    # (178) 공통 가드 — 소유자 + 프로젝트·에피소드 삭제 아님
+    from app.projects.access import load_episode_for_user
+    return load_episode_for_user(db, episode_id, user_id, project_id)
