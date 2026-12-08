@@ -103,6 +103,40 @@ def _downscale_image(image_bytes: bytes, max_long_side: int = 768) -> bytes:
     return buf.getvalue()
 
 
+# 레이아웃 참고 이미지 라벨 — 참고 광고(follow_layout)·(181) 지금 구도 유지 공용 경로
+REF_AD_LABEL = (
+    "Advertisement reference — match mood/colors/composition ONLY, "
+    "do NOT reproduce any text, logo, or real person from this image"
+)
+LAYOUT_KEEP_LABEL = (
+    "Layout reference (the current version of this same panel) — keep its camera angle, framing "
+    "and the placement of characters, product and copy area; redraw everything following the prompt, "
+    "the prompt wins where they differ (fix hands, poses and details it asks for); "
+    "do NOT copy any text from this image"
+)
+_LAYOUT_TRACK_LABEL = {"reference_ad": "ref_ad", "layout_keep": "layout_keep"}
+
+
+def _attach_layout_image(ref_images: list, ref_labels: list, ref_tracking: list,
+                         url: str, label: str, kind: str, cut_id: str) -> bool:
+    """레이아웃 참고 이미지 1장 첨부(768px). 슬롯 없거나 이미지 없으면 False."""
+    if len(ref_images) >= MAX_REF_IMAGES:
+        if kind == "layout_keep":
+            logger.warning("Cut %s layout_keep: no ref slot (%d) — skipped", cut_id, MAX_REF_IMAGES)
+        return False
+    img_bytes = _load_image_bytes(url)
+    if not img_bytes:
+        return False
+    ref_images.append(_downscale_image(img_bytes, max_long_side=768))
+    ref_labels.append(label)
+    ref_tracking.append({"type": kind, "label": _LAYOUT_TRACK_LABEL.get(kind, kind)})
+    if kind == "reference_ad":
+        logger.info("Cut %s ref_ad: attached (follow_layout ON)", cut_id)
+    else:
+        logger.info("Cut %s layout_keep: attached current image %s", cut_id, url)
+    return True
+
+
 def _episode_has_photo_real_char(episode_id: int, db: Session) -> bool:
     """에피소드에 is_photo_real=True 캐릭터가 하나라도 있는지 판정."""
     return db.query(Character).join(
@@ -281,8 +315,13 @@ async def generate_cut_image(
     db: Session,
     source: str | None = None,
     user_note: str | None = None,
+    layout_ref_url: str | None = None,
 ) -> dict:
-    """단일 컷의 이미지를 생성한다. 레퍼런스 주입 포함."""
+    """단일 컷의 이미지를 생성한다. 레퍼런스 주입 포함.
+
+    layout_ref_url: (181) 장면 고치기 "지금 구도 유지" — 현재 컷 이미지를 이번 호출에만 레이아웃 참고로 첨부.
+    None 이면 기존 경로와 동일.
+    """
     # 에피소드 용도 확인 (onecut_ad는 GPT 고정 + 카피 렌더)
     _ep_for_purpose = db.query(Episode).filter(Episode.id == episode_id).first()
     _ep_purpose = get_purpose(_ep_for_purpose.gate_status) if _ep_for_purpose else "story"
@@ -396,6 +435,12 @@ async def generate_cut_image(
         else:
             logger.info("Cut %s location_ref: text_only shot=%s", cut.cut_id, shot_type)
 
+    # 2.4. (181) 지금 구도 유지 — 현재 컷 이미지를 레이아웃 참고로 (이번 호출만, 참고 슬롯에 저장 안 함)
+    _layout_ref_attached = None
+    if layout_ref_url:
+        _layout_ref_attached = _attach_layout_image(
+            ref_images, ref_labels, ref_tracking, layout_ref_url, LAYOUT_KEEP_LABEL, "layout_keep", cut.cut_id)
+
     # 2.5. 참고 광고 레퍼런스 (follow_layout ON이면 이미지 첨부, 3순위)
     ref_ad_analysis = ""
     episode_for_refads = db.query(Episode).filter(Episode.id == episode_id).first()
@@ -404,17 +449,8 @@ async def generate_cut_image(
         note = (ra.get("analysis") or {}).get("note", "")
         if note:
             ref_ad_analysis += note + " "
-        if ra.get("follow_layout") and ra.get("url") and len(ref_images) < MAX_REF_IMAGES:
-            ra_bytes = _load_image_bytes(ra["url"])
-            if ra_bytes:
-                ra_bytes = _downscale_image(ra_bytes, max_long_side=768)
-                ref_images.append(ra_bytes)
-                ref_labels.append(
-                    "Advertisement reference — match mood/colors/composition ONLY, "
-                    "do NOT reproduce any text, logo, or real person from this image"
-                )
-                ref_tracking.append({"type": "reference_ad", "label": "ref_ad"})
-                logger.info("Cut %s ref_ad: attached (follow_layout ON)", cut.cut_id)
+        if ra.get("follow_layout") and ra.get("url"):
+            _attach_layout_image(ref_images, ref_labels, ref_tracking, ra["url"], REF_AD_LABEL, "reference_ad", cut.cut_id)
     ref_ad_analysis = ref_ad_analysis.strip()
 
     # refs 추적 로그
@@ -599,6 +635,11 @@ async def generate_cut_image(
         is_ad_track=_ep_purpose in ("onecut_ad", "instatoon_ad", "brand_series", "detail_page"),
     )
 
+    # 최종 프롬프트 추적 (본문 해시 + 참조 라벨) — 프롬프트 diff 확인용, 호출 내용은 바꾸지 않음
+    import hashlib as _hl
+    logger.info("Cut %s prompt sha1=%s len=%d ref_labels=%s", cut.cut_id,
+                _hl.sha1(prompt.encode("utf-8")).hexdigest()[:12], len(prompt), ref_labels)
+
     # 6. 이미지 생성 (레퍼런스 주입 + 앵커링!)
     result = await adapter.generate_image(
         prompt=prompt,
@@ -778,6 +819,9 @@ async def generate_cut_image(
     # 사용자 재생성 요청 문구 기록
     if user_note:
         gen_info["user_note"] = user_note
+    # (181) 지금 구도 유지 요청 기록 (요청 없으면 키 없음)
+    if layout_ref_url:
+        gen_info["layout_keep"] = {"source_url": layout_ref_url, "attached": bool(_layout_ref_attached)}
     updated_spec["generation"] = gen_info
     updated_spec["status"] = "approved"
 

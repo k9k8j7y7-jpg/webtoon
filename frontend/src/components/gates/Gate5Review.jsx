@@ -29,6 +29,16 @@ import { useAuth } from '../../contexts/AuthContext';
 // 에피소드 비율 "9:16" → CSS aspect-ratio "9 / 16" (미설정 = 기존 에피소드 1:1)
 const cssAspect = (ratio) => (ratio || '1:1').replace(':', ' / ');
 
+// (180) 장면 고치기 프리셋 칩 — 누르면 문장이 장면 설명 끝에 붙음 (사용자가 고칠 수 있음)
+const SCENE_PRESETS = [
+  { label: '손·팔 자연스럽게', sentence: '손가락 다섯 개가 또렷하고 손목은 꺾이지 않게, 팔은 자연스러운 각도로.' },
+  { label: '손 안 보이게', sentence: '손은 주머니에 넣거나 뒷짐을 지거나 소품을 들어 가려서 보이지 않게.' },
+  { label: '얼굴 정면으로', sentence: '인물의 얼굴은 정면을 바라보게.' },
+  { label: '제품 더 크게', sentence: '제품이 화면에서 더 크게 보이게.' },
+  { label: '배경 단순하게', sentence: '배경은 단순하게.' },
+  { label: '글자 자리 비우기', sentence: '카피 글자가 들어갈 자리 쪽 배경은 단순하고 밝게 비워 두기.' },
+];
+
 function CutImageWithBubbles({ cut, imageUrl, onZoom, products, aspectRatio, resolveUrl }) {
   const containerRef = useRef(null);
   const mediaRef = useRef(null);
@@ -552,8 +562,22 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
         characterIds: currentCharIds,
         has_product: cut.has_product || false,
         location_id: cut.location_id || '',
+        keep_layout: true, // (181) 지금 구도 유지 — 기본 ON
       },
     });
+  };
+
+  // (180) 장면 설명 프리셋 칩 — 누르면 문장을 끝에 추가, 다시 누르면 제거(중복 없음)
+  const toggleScenePreset = (sentence) => {
+    setStoryboardEdit(prev => {
+      if (!prev) return prev;
+      const cur = prev.form.action || '';
+      const next = cur.includes(sentence)
+        ? cur.replace(sentence, '').replace(/[ \t]{2,}/g, ' ').replace(/\n{2,}/g, '\n').trim()
+        : (cur.trim() ? `${cur.trim()} ${sentence}` : sentence);
+      return { ...prev, form: { ...prev.form, action: next } };
+    });
+    setRewritePrevAction(null);
   };
 
   const updateStoryboardForm = (field, value) => {
@@ -621,7 +645,9 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       });
 
       if (andRegenerate) {
-        const { data } = await api.post(`/cuts/${cut.cut_id}/regenerate`, { mode: 'reseed' });
+        // (181) 구도 유지 ON일 때만 keep_layout 전달 — OFF면 기존 요청과 동일
+        const regenBody = form.keep_layout && cut.image_url ? { mode: 'reseed', keep_layout: true } : { mode: 'reseed' };
+        const { data } = await api.post(`/cuts/${cut.cut_id}/regenerate`, regenBody);
         setStoryboardEdit(null);
         setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 1 } });
         await pollJob(data.job_id, setJob);
@@ -1321,7 +1347,8 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                     >
                       <Pencil size={11} /> <span className="hidden min-[400px]:inline">꾸미기</span>
                     </button>
-                    {gateStatus?.purpose === 'onecut_ad' && (
+                    {/* (179) 부분 수정: 관리자만 노출 (API·모달 코드는 보존) */}
+                    {gateStatus?.purpose === 'onecut_ad' && user?.is_admin && (
                       <button
                         onClick={(e) => { e.stopPropagation(); setInpaintCut(cut); }}
                         disabled={!!job}
@@ -1859,6 +1886,27 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                   </button>
                 )}
               </div>
+              {/* (180) 프리셋 칩 */}
+              <div className="flex flex-wrap gap-1.5 mb-2" data-testid="scene-presets">
+                {SCENE_PRESETS.map(p => {
+                  const on = (storyboardEdit.form.action || '').includes(p.sentence);
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => toggleScenePreset(p.sentence)}
+                      title={p.sentence}
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors border ${
+                        on
+                          ? 'bg-amber-500 text-white border-amber-500'
+                          : 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-700/50 hover:bg-amber-100 dark:hover:bg-amber-900/40'
+                      }`}
+                    >
+                      {on ? '✓ ' : '+ '}{p.label}
+                    </button>
+                  );
+                })}
+              </div>
               <textarea
                 value={storyboardEdit.form.action}
                 onChange={(e) => { updateStoryboardForm('action', e.target.value); setRewritePrevAction(null); }}
@@ -1884,6 +1932,27 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                   }`}
                 >
                   {storyboardEdit.form.has_product ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
+
+            {/* (181) 지금 구도 유지 */}
+            {storyboardEdit.cut.image_url && (
+              <div className="flex items-center justify-between mb-4 p-3 bg-sky-50 dark:bg-sky-900/10 border border-sky-200 dark:border-sky-800 rounded-xl" data-testid="keep-layout">
+                <div>
+                  <span className="text-xs font-bold text-sky-700 dark:text-sky-400">지금 구도 유지</span>
+                  <p className="text-[10px] text-sky-600/70 dark:text-sky-500/70 mt-0.5">다시 그릴 때 지금 그림의 구도·배치를 참고해요</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => updateStoryboardForm('keep_layout', !storyboardEdit.form.keep_layout)}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    storyboardEdit.form.keep_layout
+                      ? 'bg-sky-500 text-white'
+                      : 'bg-gray-200 dark:bg-zinc-700 text-gray-500 dark:text-gray-400'
+                  }`}
+                >
+                  {storyboardEdit.form.keep_layout ? 'ON' : 'OFF'}
                 </button>
               </div>
             )}
