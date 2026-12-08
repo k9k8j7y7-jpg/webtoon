@@ -77,7 +77,7 @@ _BOX_PAD = 0.01  # 글자 테두리·그림자 여유
 
 
 def normalize_text_boxes(raw) -> list[dict]:
-    """(177) 비전 응답 text_boxes([ymin,xmin,ymax,xmax] 0~1000) → [{role,x,y,w,h}] 0~1 정규화.
+    """(177) 비전 응답 text_boxes({role,ymin,xmin,ymax,xmax} 0~1000) → [{role,x,y,w,h}] 0~1 정규화.
 
     형식이 틀린 항목은 버린다. 박스가 하나도 없으면 [] (호출부는 옛 휴리스틱으로 폴백).
     """
@@ -86,7 +86,7 @@ def normalize_text_boxes(raw) -> list[dict]:
         return out
     for t in raw:
         try:
-            ymin, xmin, ymax, xmax = (float(v) for v in t["box_2d"])
+            ymin, xmin, ymax, xmax = (float(t[k]) for k in ("ymin", "xmin", "ymax", "xmax"))
         except Exception:
             continue
         scale = 1000.0 if max(ymin, xmin, ymax, xmax) > 1.5 else 1.0
@@ -98,6 +98,27 @@ def normalize_text_boxes(raw) -> list[dict]:
         out.append({"role": role, "x": round(x0, 4), "y": round(y0, 4),
                     "w": round(x1 - x0, 4), "h": round(y1 - y0, 4)})
     return out
+
+
+def _check_schema(n_extra: int) -> dict:
+    """check_copy_text 구조화 출력 스키마 (extra_{i}_ok 는 부연 줄 수만큼)."""
+    box = {"type": "OBJECT", "properties": {
+        "role": {"type": "STRING", "enum": list(_BOX_ROLES)},
+        "ymin": {"type": "INTEGER"}, "xmin": {"type": "INTEGER"},
+        "ymax": {"type": "INTEGER"}, "xmax": {"type": "INTEGER"}},
+        "required": ["role", "ymin", "xmin", "ymax", "xmax"]}
+    props = {
+        "found_text": {"type": "STRING"},
+        "head_ok": {"type": "BOOLEAN"},
+        "sub_ok": {"type": "BOOLEAN"},
+        "brand_logo": {"type": "BOOLEAN"},
+        "brand_logo_where": {"type": "STRING"},
+        "text_boxes": {"type": "ARRAY", "items": box},
+    }
+    for i in range(n_extra):
+        props[f"extra_{i}_ok"] = {"type": "BOOLEAN"}
+    return {"type": "OBJECT", "properties": props,
+            "required": ["found_text", "head_ok", "sub_ok", "brand_logo", "text_boxes"]}
 
 
 def check_copy_text(
@@ -134,10 +155,10 @@ def check_copy_text(
             "e.g. Nike swoosh, Adidas stripes, on clothing, shoes, bags, bottles, equipment or signs? "
             "The advertised product's own label does not count), "
             '"brand_logo_where": "where and which logo, empty if none", '
-            '"text_boxes": [{"role": "head|sub|extra|cta", "box_2d": [ymin, xmin, ymax, xmax]}] '
+            '"text_boxes": [{"role": "head|sub|extra|cta", "ymin": int, "xmin": int, "ymax": int, "xmax": int}] '
             "(one tight bounding box per rendered copy text block — headline, subline, extra note, "
-            "call-to-action — coordinates normalized 0-1000; exclude speech bubbles and the product's own label; "
-            "empty list if no such text)"
+            "call-to-action — edges normalized 0-1000 from the top-left corner, ymin<ymax and xmin<xmax; "
+            "exclude speech bubbles and the product's own label; empty list if no such text)"
             "}. "
             "Compare character by character. A single wrong character means false. ONLY JSON."
         )
@@ -151,6 +172,9 @@ def check_copy_text(
             config=types.GenerateContentConfig(
                 temperature=0.1,
                 max_output_tokens=AI_TOKENS_SHORT,
+                # (177) 박스 배열만 돌려주는 감지 모드 응답 방지 — 객체 형식 강제
+                response_mime_type="application/json",
+                response_schema=_check_schema(len(extra_lines or [])),
             ),
         )
         _dur = int((_time.time() - _t0) * 1000)
@@ -165,6 +189,8 @@ def check_copy_text(
         except Exception:
             pass
         result = parse_ai_json(resp.text)
+        if isinstance(result, list):  # 스키마 무시 대비: [ {객체} ] 이면 꺼내고, 아니면 박스 배열로 본다
+            result = result[0] if result and isinstance(result[0], dict) and "head_ok" in result[0] else {"text_boxes": result}
         _extra_ok = []
         if extra_lines:
             for i, el in enumerate(extra_lines):
