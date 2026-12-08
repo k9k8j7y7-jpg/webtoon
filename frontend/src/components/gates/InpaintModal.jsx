@@ -40,7 +40,8 @@ export default function InpaintModal({ cut, toSrc, onClose, onDone }) {
   useEffect(() => { openedAt.current = Date.now(); }, []);
 
   const tooSmall = box && (box.w < MIN || box.h < MIN);
-  const overlap = overlapsCopy(box, cut.spec?.copy_text_boxes);
+  // (177) 저장된 글자 박스(생성 로그) 우선, 옛 이미지만 휴리스틱
+  const overlap = overlapsCopy(box, cut.spec?.generation?.copy_text_boxes);
 
   const toNorm = (e) => {
     const r = wrapRef.current.getBoundingClientRect();

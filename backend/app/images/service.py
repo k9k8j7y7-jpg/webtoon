@@ -4,11 +4,8 @@ PRD 4.2~4.4: 캐릭터·장소 레퍼런스 주입 → 일관성 유지.
 핵심 가설 검증의 심장.
 """
 
-import os
 import logging
 from pathlib import Path
-from datetime import datetime, timezone
-
 from sqlalchemy.orm import Session
 
 from app.storyboard.models import Cut, CutAssetRef, GenerationLog
@@ -20,9 +17,8 @@ from app.adapters.gemini_image import get_image_adapter
 from app.adapters.openai_image import get_openai_image_adapter
 from app.prompts.service import build_cut_prompt
 from app.storage import upload_image, LOCAL_STORAGE_DIR
-from app.jobs import get_job, update_job, Job
-from app.billing.service import charge_generation  # legacy — 비활성화 (3단계)
-from app.packets.service import charge_packets, refund_packets
+from app.jobs import get_job, update_job
+from app.packets.service import charge_packets
 from app.workflow.gate import get_aspect_ratio, is_aspect_ratio_locked, lock_aspect_ratio, get_page_format, get_purpose, get_idea_brief
 from app.workflow.page_formats import PAGE_FORMATS
 
@@ -165,7 +161,6 @@ def _get_character_references(
             for i, photo_url in enumerate(character.reference_photos[:3]):
                 img_bytes = _load_image_bytes(photo_url)
                 if img_bytes:
-                    label_suffix = "front view" if i == 0 else f"view {i + 1}"
                     front_images.append((char_id, img_bytes, character.name or char_id))
                     # 추가 사진은 front_images에 넣되 라벨로 구분
                     if i > 0:
@@ -769,6 +764,9 @@ async def generate_cut_image(
     if _copy_check_result is not None:
         gen_info["copy_check"] = _copy_check_result
         gen_info["copy_retried"] = _copy_retried
+        # (177) 글자 박스 — 부분 수정 겹침 판정용. 없으면 키 생략 → 휴리스틱 폴백
+        if _copy_check_result.get("text_boxes"):
+            gen_info["copy_text_boxes"] = _copy_check_result["text_boxes"]
     # 설명 컷 라벨 검사 결과 기록
     if _label_check_result is not None:
         gen_info["label_check"] = _label_check_result

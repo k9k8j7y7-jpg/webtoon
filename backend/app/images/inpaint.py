@@ -48,8 +48,14 @@ def validate_box(box: dict) -> dict:
     return {"x": x, "y": y, "w": min(w, 1 - x), "h": min(h, 1 - y)}
 
 
+def text_boxes_of(spec: dict) -> list[dict] | None:
+    """(177) 저장된 글자 박스 — 생성 로그(spec.generation.copy_text_boxes). 옛 이미지는 None."""
+    boxes = (spec.get("generation") or {}).get("copy_text_boxes")
+    return boxes if isinstance(boxes, list) and boxes else None
+
+
 def overlaps_copy_area(box: dict, text_boxes: list[dict] | None = None) -> bool:
-    """네모가 카피 글자 영역과 겹치는지. 저장된 글자 박스가 있으면 그걸로, 없으면 휴리스틱."""
+    """네모가 카피 글자 영역과 실제로 교차하는지. 저장된 글자 박스가 있으면 그걸로만, 없으면(옛 이미지) 휴리스틱."""
     bx2, by2 = box["x"] + box["w"], box["y"] + box["h"]
     if text_boxes:
         for t in text_boxes:
@@ -220,7 +226,7 @@ async def run_inpaint(cut_id: str, box: dict, note: str | None, user_id: int, db
     gen.pop("copy_retried", None)
 
     # 글자 영역과 겹칠 때만 카피 검사 재실행
-    overlap = overlaps_copy_area(box, spec.get("copy_text_boxes"))
+    overlap = overlaps_copy_area(box, text_boxes_of(spec))
     if overlap:
         ib = get_idea_brief(episode.gate_status) or {}
         copies = ib.get("copy_candidates") or []
@@ -230,6 +236,8 @@ async def run_inpaint(cut_id: str, box: dict, note: str | None, user_id: int, db
             from app.prompts.copy_render import check_copy_text
             el = (ib.get("copy") or {}).get("extra_lines") if isinstance(ib.get("copy"), dict) else None
             gen["copy_check"] = check_copy_text(out_png, chosen.get("head", ""), chosen.get("sub", ""), el or None)
+            if gen["copy_check"].get("text_boxes"):  # 글자가 움직였을 수 있으니 새 박스로 갱신
+                gen["copy_text_boxes"] = gen["copy_check"]["text_boxes"]
     gen["inpaint"]["copy_overlap"] = overlap
     spec["generation"] = gen
     cut.spec = spec

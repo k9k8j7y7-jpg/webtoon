@@ -72,6 +72,34 @@ def build_copy_clause(
     return ". ".join(parts)
 
 
+_BOX_ROLES = ("head", "sub", "extra", "cta")
+_BOX_PAD = 0.01  # 글자 테두리·그림자 여유
+
+
+def normalize_text_boxes(raw) -> list[dict]:
+    """(177) 비전 응답 text_boxes([ymin,xmin,ymax,xmax] 0~1000) → [{role,x,y,w,h}] 0~1 정규화.
+
+    형식이 틀린 항목은 버린다. 박스가 하나도 없으면 [] (호출부는 옛 휴리스틱으로 폴백).
+    """
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for t in raw:
+        try:
+            ymin, xmin, ymax, xmax = (float(v) for v in t["box_2d"])
+        except Exception:
+            continue
+        scale = 1000.0 if max(ymin, xmin, ymax, xmax) > 1.5 else 1.0
+        y0, x0 = max(0.0, min(ymin, ymax) / scale - _BOX_PAD), max(0.0, min(xmin, xmax) / scale - _BOX_PAD)
+        y1, x1 = min(1.0, max(ymin, ymax) / scale + _BOX_PAD), min(1.0, max(xmin, xmax) / scale + _BOX_PAD)
+        if x1 - x0 <= 0.005 or y1 - y0 <= 0.005:
+            continue
+        role = t.get("role") if t.get("role") in _BOX_ROLES else "extra"
+        out.append({"role": role, "x": round(x0, 4), "y": round(y0, 4),
+                    "w": round(x1 - x0, 4), "h": round(y1 - y0, 4)})
+    return out
+
+
 def check_copy_text(
     image_bytes: bytes,
     expected_head: str,
@@ -80,7 +108,8 @@ def check_copy_text(
 ) -> dict:
     """생성된 이미지의 카피 텍스트를 비전으로 검사한다.
 
-    Returns: {head_ok: bool, sub_ok: bool, found_text: str, extra_ok: list[bool]}
+    Returns: {head_ok: bool, sub_ok: bool, found_text: str, extra_ok: list[bool],
+              brand_logo, brand_logo_where, text_boxes: [{role,x,y,w,h}] 0~1 (177)}
     검사 자체 실패(타임아웃 등)면 head_ok=True, sub_ok=True 반환 (통과 처리).
     """
     try:
@@ -104,7 +133,11 @@ def check_copy_text(
             ', "brand_logo": true/false (is any real-world brand logo or trademark visible, '
             "e.g. Nike swoosh, Adidas stripes, on clothing, shoes, bags, bottles, equipment or signs? "
             "The advertised product's own label does not count), "
-            '"brand_logo_where": "where and which logo, empty if none"'
+            '"brand_logo_where": "where and which logo, empty if none", '
+            '"text_boxes": [{"role": "head|sub|extra|cta", "box_2d": [ymin, xmin, ymax, xmax]}] '
+            "(one tight bounding box per rendered copy text block — headline, subline, extra note, "
+            "call-to-action — coordinates normalized 0-1000; exclude speech bubbles and the product's own label; "
+            "empty list if no such text)"
             "}. "
             "Compare character by character. A single wrong character means false. ONLY JSON."
         )
@@ -144,12 +177,13 @@ def check_copy_text(
             "extra_ok": _extra_ok,
             "brand_logo": bool(result.get("brand_logo", False)),
             "brand_logo_where": (result.get("brand_logo_where") or "") if result.get("brand_logo") else "",
+            "text_boxes": normalize_text_boxes(result.get("text_boxes")),
         }
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning("copy text check failed (pass-through): %s", e)
         return {"head_ok": True, "sub_ok": True, "found_text": f"check_error: {e}", "extra_ok": [],
-                "brand_logo": False, "brand_logo_where": ""}
+                "brand_logo": False, "brand_logo_where": "", "text_boxes": []}
 
 
 def check_anatomy(image_bytes: bytes) -> dict:

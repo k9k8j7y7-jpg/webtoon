@@ -1292,7 +1292,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                   )}
                 </div>
                 {cut.image_url && (
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
                     <RegenDropdown cutId={cut.cut_id} cutSpec={cut} disabled={!!job}
                       onRegenerate={handleRegenerate}
                       epDramaLevel={gateStatus?.drama_level || (gateStatus?.is_ad ? 'light' : 'normal')}
@@ -1302,7 +1302,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                     <button
                       onClick={(e) => { e.stopPropagation(); handleRevert(cut.cut_id); }}
                       title="되돌리기"
-                      className="flex items-center justify-center h-8 w-8 bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 rounded-full font-bold shadow-sm hover:bg-gray-200 dark:hover:bg-zinc-700 transition-colors"
+                      className="flex shrink-0 whitespace-nowrap items-center justify-center h-8 w-8 bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 rounded-full font-bold shadow-sm hover:bg-gray-200 dark:hover:bg-zinc-700 transition-colors"
                     >
                       <RotateCcw size={12} />
                     </button>
@@ -1310,14 +1310,14 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                       onClick={(e) => { e.stopPropagation(); openStoryboardEditor(cut); }}
                       disabled={!!job}
                       title="장면 고치기 — 장면 설명·캐릭터·샷을 바꿔 다시 그려요"
-                      className="flex items-center gap-0.5 h-8 px-2 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full font-bold shadow-sm hover:bg-amber-200 dark:hover:bg-amber-900/50 text-[10px] transition-colors disabled:opacity-50"
+                      className="flex shrink-0 whitespace-nowrap items-center gap-0.5 h-8 px-2 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full font-bold shadow-sm hover:bg-amber-200 dark:hover:bg-amber-900/50 text-[10px] transition-colors disabled:opacity-50"
                     >
                       <SlidersHorizontal size={11} /> <span className="hidden min-[400px]:inline">장면 고치기</span>
                     </button>
                     <button
                       onClick={(e) => { e.stopPropagation(); setEditCutIndex(cuts.indexOf(cut)); }}
                       title="꾸미기 — 말풍선·효과·효과음·내레이션 (0패킷)"
-                      className="flex items-center gap-0.5 h-8 px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full font-bold shadow-sm hover:bg-purple-200 dark:hover:bg-purple-900/50 text-[10px] transition-colors"
+                      className="flex shrink-0 whitespace-nowrap items-center gap-0.5 h-8 px-2 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full font-bold shadow-sm hover:bg-purple-200 dark:hover:bg-purple-900/50 text-[10px] transition-colors"
                     >
                       <Pencil size={11} /> <span className="hidden min-[400px]:inline">꾸미기</span>
                     </button>
@@ -1327,7 +1327,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                         disabled={!!job}
                         title="부분 수정 — 손·얼굴·소품처럼 깨진 부분만 네모로 골라 다시 그려요 (1패킷)"
                         data-testid="inpaint-btn"
-                        className="flex items-center gap-0.5 h-8 px-2 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-full font-bold shadow-sm hover:bg-rose-200 dark:hover:bg-rose-900/50 text-[10px] transition-colors disabled:opacity-50"
+                        className="flex shrink-0 whitespace-nowrap items-center gap-0.5 h-8 px-2 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 rounded-full font-bold shadow-sm hover:bg-rose-200 dark:hover:bg-rose-900/50 text-[10px] transition-colors disabled:opacity-50"
                       >
                         <Eraser size={11} /> <span className="hidden min-[400px]:inline">부분 수정 · 1패킷</span>
                       </button>
@@ -1336,7 +1336,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                       <button
                         onClick={(e) => { e.stopPropagation(); openDialogueEditor(cut); }}
                         title="대사 편집"
-                        className="flex items-center gap-0.5 h-8 px-2 py-1 bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 rounded-full font-bold shadow-sm hover:bg-gray-200 dark:hover:bg-zinc-700 text-[10px] transition-colors"
+                        className="flex shrink-0 whitespace-nowrap items-center gap-0.5 h-8 px-2 py-1 bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 rounded-full font-bold shadow-sm hover:bg-gray-200 dark:hover:bg-zinc-700 text-[10px] transition-colors"
                       >
                         <MessageSquare size={11} /> <span className="hidden min-[400px]:inline">대사</span>
                       </button>
@@ -2303,13 +2303,13 @@ function RegenDropdown({ cutId, cutSpec, disabled, onRegenerate, epDramaLevel, h
   ) : null;
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <button
         ref={btnRef}
         onClick={handleOpen}
         disabled={disabled}
         title="다시 그리기 (1패킷)"
-        className="flex items-center gap-0.5 h-8 px-2.5 py-1 bg-comic-blue/10 text-comic-blue rounded-full font-bold shadow-sm hover:bg-comic-blue/20 text-[10px] disabled:opacity-50 transition-colors"
+        className="flex whitespace-nowrap items-center gap-0.5 h-8 px-2.5 py-1 bg-comic-blue/10 text-comic-blue rounded-full font-bold shadow-sm hover:bg-comic-blue/20 text-[10px] disabled:opacity-50 transition-colors"
       >
         <RefreshCw size={11} /> <span className="hidden min-[400px]:inline">다시 그리기</span>
       </button>
