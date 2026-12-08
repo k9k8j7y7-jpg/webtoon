@@ -41,7 +41,7 @@ export default function InpaintModal({ cut, toSrc, onClose, onDone }) {
 
   const tooSmall = box && (box.w < MIN || box.h < MIN);
   // (177) 저장된 글자 박스(생성 로그) 우선, 옛 이미지만 휴리스틱
-  const overlap = overlapsCopy(box, cut.spec?.generation?.copy_text_boxes);
+  const overlap = overlapsCopy(box, cut.copy_text_boxes);
 
   const toNorm = (e) => {
     const r = wrapRef.current.getBoundingClientRect();

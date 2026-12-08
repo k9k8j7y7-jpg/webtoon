@@ -249,10 +249,11 @@ async def list_cuts(
             "kind": (c.spec or {}).get("kind"),
             "section": (c.spec or {}).get("section"),
             "detail_check": ((c.spec or {}).get("generation") or {}).get("detail_check"),
+            # (177) 카피 글자 박스 — 부분 수정 겹침 판정. 옛 이미지는 null → 휴리스틱
+            "copy_text_boxes": ((c.spec or {}).get("generation") or {}).get("copy_text_boxes"),
             "prompt_override": bool((c.spec or {}).get("prompt_override")),
             "drama_level": (c.spec or {}).get("drama_level"),
             "motion": (c.spec or {}).get("motion"),
-            "kind": (c.spec or {}).get("kind"),
             "device": (c.spec or {}).get("device"),
             "labels": (c.spec or {}).get("labels"),
             "mechanism": (c.spec or {}).get("mechanism"),
@@ -625,7 +626,7 @@ async def rewrite_action(
                 if perspective == "first_person":
                     narrator_block = f"\n## 화자 정보\n이 작품은 1인칭 시점입니다. '나'는 {narrator_name}(ref_key={narrator['ref_key']})을 가리킵니다.\n지문에서 '나' 대신 '{narrator_name}'으로 표기하세요.\n"
                 else:
-                    narrator_block = f"\n## 화자 정보\n이 작품은 3인칭(전지적) 시점입니다.\n"
+                    narrator_block = "\n## 화자 정보\n이 작품은 3인칭(전지적) 시점입니다.\n"
 
     # 에피소드 연결 캐릭터 전원 (미등장 포함)
     characters = (
