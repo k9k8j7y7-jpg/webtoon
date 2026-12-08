@@ -31,8 +31,8 @@ const cssAspect = (ratio) => (ratio || '1:1').replace(':', ' / ');
 
 // (180) 장면 고치기 프리셋 칩 — 누르면 문장이 장면 설명 끝에 붙음 (사용자가 고칠 수 있음)
 const SCENE_PRESETS = [
-  { label: '손·팔 자연스럽게', sentence: '손가락 다섯 개가 또렷하고 손목은 꺾이지 않게, 팔은 자연스러운 각도로.' },
-  { label: '손 안 보이게', sentence: '손은 주머니에 넣거나 뒷짐을 지거나 소품을 들어 가려서 보이지 않게.' },
+  { label: '손·팔 자연스럽게', sentence: '손가락 다섯 개가 또렷하고 손목은 꺾이지 않게, 팔은 자연스러운 각도로.', hand: 'natural' },
+  { label: '손 안 보이게', sentence: '손은 주머니에 넣거나 뒷짐을 지거나 소품을 들어 가려서 보이지 않게.', hand: 'hide' },
   { label: '얼굴 정면으로', sentence: '인물의 얼굴은 정면을 바라보게.' },
   { label: '제품 더 크게', sentence: '제품이 화면에서 더 크게 보이게.' },
   { label: '배경 단순하게', sentence: '배경은 단순하게.' },
@@ -659,6 +659,10 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
           ...(rewriteRequest.trim() && !appliedRequests.includes(rewriteRequest.trim()) ? [rewriteRequest.trim()] : []),
         ];
         if (notes.length) regenBody.change_notes = notes.join(' ').slice(0, 400);
+        // 손 칩 → 이번 다시 그리기에서 캐릭터 포즈에 우선 적용 ("손 안 보이게" = 손 동작 대체, 우선 / "손·팔 자연스럽게" = 포즈 뒤에 추가)
+        const handPreset = SCENE_PRESETS.find(p => p.hand === 'hide' && (form.action || '').includes(p.sentence))
+          || SCENE_PRESETS.find(p => p.hand === 'natural' && (form.action || '').includes(p.sentence));
+        if (handPreset) regenBody.hand_pose = { mode: handPreset.hand, text: handPreset.sentence };
         const { data } = await api.post(`/cuts/${cut.cut_id}/regenerate`, regenBody);
         setStoryboardEdit(null);
         setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 1 } });

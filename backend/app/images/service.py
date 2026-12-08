@@ -109,10 +109,30 @@ REF_AD_LABEL = (
     "do NOT reproduce any text, logo, or real person from this image"
 )
 LAYOUT_KEEP_LABEL = (
-    "Layout reference (the current version of this same panel) — rough reference for composition and "
-    "placement only — the MUST-APPLY CHANGES in the prompt take priority; redraw pose/hands as instructed; "
+    "Layout reference (the current version of this same panel) — Keep the overall composition, camera "
+    "and character placement from this reference; change only the pose, hands and details as instructed; "
     "do NOT copy any text from this image"
 )
+
+
+def apply_hand_pose(spec: dict, hand_pose: dict | None) -> dict:
+    """(장면 고치기 손 칩) 이번 호출 프롬프트용 spec 복사본 — 캐릭터 포즈에 칩 문장 우선 적용. 저장 spec은 안 건드림.
+
+    hide: 포즈의 손 동작을 칩 문장으로 대체(원래 포즈는 몸 방향·표정만 참고). natural: 포즈 뒤에 추가.
+    hand_pose 없으면 spec 그대로(같은 객체) 반환 → 기존과 동일.
+    """
+    if not hand_pose or not (hand_pose.get("text") or "").strip() or hand_pose.get("mode") not in ("hide", "natural"):
+        return spec
+    import copy as _copy
+    text = hand_pose["text"].strip()
+    out = _copy.deepcopy(spec)
+    for ch in out.get("characters", []):
+        old = (ch.get("pose") or "").strip()
+        if hand_pose["mode"] == "hide":
+            ch["pose"] = (f"{text} (원래 포즈 '{old}'의 손·팔 동작은 버리고 몸 방향·표정만 유지)" if old else text)
+        else:
+            ch["pose"] = f"{old}, {text}" if old else text
+    return out
 
 
 def insert_change_notes(prompt: str, change_notes: str | None) -> str:
@@ -328,6 +348,7 @@ async def generate_cut_image(
     user_note: str | None = None,
     layout_ref_url: str | None = None,
     change_notes: str | None = None,
+    hand_pose: dict | None = None,
 ) -> dict:
     """단일 컷의 이미지를 생성한다. 레퍼런스 주입 포함.
 
@@ -627,7 +648,7 @@ async def generate_cut_image(
         _extra_lines = _copy_obj.get("extra_lines", []) if isinstance(_copy_obj, dict) else []
 
     prompt = build_cut_prompt(
-        cut_spec=spec,
+        cut_spec=apply_hand_pose(spec, hand_pose),  # 손 칩: 이번 호출만 포즈 우선 적용
         character_descs=char_descs,
         location_desc=loc_desc,
         style_prompt=style_prompt,
@@ -836,6 +857,8 @@ async def generate_cut_image(
     # (181) 지금 구도 유지 요청 기록 (요청 없으면 키 없음)
     if change_notes:
         gen_info["change_notes"] = change_notes
+    if hand_pose:
+        gen_info["hand_pose"] = hand_pose
     if layout_ref_url:
         gen_info["layout_keep"] = {"source_url": layout_ref_url, "attached": bool(_layout_ref_attached)}
     updated_spec["generation"] = gen_info

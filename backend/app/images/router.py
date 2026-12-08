@@ -26,6 +26,7 @@ class RegenerateRequest(BaseModel):
     params: dict | None = None
     user_note: str | None = None  # "수건 빼줘" 등 재생성 요청 문구 (최대 200자)
     change_notes: str | None = None  # 장면 고치기: 칩 문장 + "이렇게 바꿔줘" (최대 400자) → MUST-APPLY 블록
+    hand_pose: dict | None = None    # 손 칩 {mode: hide|natural, text} → 이번 호출만 캐릭터 포즈에 우선 적용
     keep_layout: bool = False     # (181) 장면 고치기 "지금 구도 유지" — 현재 이미지를 이번 호출에만 레이아웃 참고로
 
 
@@ -165,6 +166,10 @@ async def regenerate_cut(
     regen_user_id = current_user.id
     regen_layout_url = cut.image_url if (body and body.keep_layout and cut.image_url) else None
     regen_change_notes = ((body.change_notes or "").strip()[:400] or None) if body else None
+    regen_hand_pose = None
+    _hp = body.hand_pose if body and isinstance(body.hand_pose, dict) else None
+    if _hp and _hp.get("mode") in ("hide", "natural") and (_hp.get("text") or "").strip():
+        regen_hand_pose = {"mode": body.hand_pose["mode"], "text": body.hand_pose["text"].strip()[:200]}
 
     # spec 수정사항을 미리 저장
     if body and body.params:
@@ -189,6 +194,7 @@ async def regenerate_cut(
                 user_note=regen_user_note,
                 **({"layout_ref_url": regen_layout_url} if regen_layout_url else {}),
                 **({"change_notes": regen_change_notes} if regen_change_notes else {}),
+                **({"hand_pose": regen_hand_pose} if regen_hand_pose else {}),
             )
             bg_db.commit()
             return result
