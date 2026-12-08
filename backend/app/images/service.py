@@ -109,11 +109,22 @@ REF_AD_LABEL = (
     "do NOT reproduce any text, logo, or real person from this image"
 )
 LAYOUT_KEEP_LABEL = (
-    "Layout reference (the current version of this same panel) — keep its camera angle, framing "
-    "and the placement of characters, product and copy area; redraw everything following the prompt, "
-    "the prompt wins where they differ (fix hands, poses and details it asks for); "
+    "Layout reference (the current version of this same panel) — rough reference for composition and "
+    "placement only — the MUST-APPLY CHANGES in the prompt take priority; redraw pose/hands as instructed; "
     "do NOT copy any text from this image"
 )
+
+
+def insert_change_notes(prompt: str, change_notes: str | None) -> str:
+    """(장면 고치기) 변경 지시 블록을 프롬프트 첫 줄 바로 아래에. 없으면 원문 그대로(바이트 동일)."""
+    notes = (change_notes or "").strip()
+    if not notes:
+        return prompt
+    block = "MUST-APPLY CHANGES (apply these even if a reference image shows otherwise): " + notes
+    head, sep, rest = prompt.partition("\n")
+    return f"{head}\n{block}\n{rest}" if sep else f"{head}\n{block}"
+
+
 _LAYOUT_TRACK_LABEL = {"reference_ad": "ref_ad", "layout_keep": "layout_keep"}
 
 
@@ -316,11 +327,13 @@ async def generate_cut_image(
     source: str | None = None,
     user_note: str | None = None,
     layout_ref_url: str | None = None,
+    change_notes: str | None = None,
 ) -> dict:
     """단일 컷의 이미지를 생성한다. 레퍼런스 주입 포함.
 
     layout_ref_url: (181) 장면 고치기 "지금 구도 유지" — 현재 컷 이미지를 이번 호출에만 레이아웃 참고로 첨부.
     None 이면 기존 경로와 동일.
+    change_notes: 장면 고치기 칩 문장 + "이렇게 바꿔줘" 입력 → 프롬프트 첫 줄 아래 MUST-APPLY 블록. None 이면 동일.
     """
     # 에피소드 용도 확인 (onecut_ad는 GPT 고정 + 카피 렌더)
     _ep_for_purpose = db.query(Episode).filter(Episode.id == episode_id).first()
@@ -634,6 +647,7 @@ async def generate_cut_image(
         user_note=user_note,
         is_ad_track=_ep_purpose in ("onecut_ad", "instatoon_ad", "brand_series", "detail_page"),
     )
+    prompt = insert_change_notes(prompt, change_notes)
 
     # 최종 프롬프트 추적 (본문 해시 + 참조 라벨) — 프롬프트 diff 확인용, 호출 내용은 바꾸지 않음
     import hashlib as _hl
@@ -820,6 +834,8 @@ async def generate_cut_image(
     if user_note:
         gen_info["user_note"] = user_note
     # (181) 지금 구도 유지 요청 기록 (요청 없으면 키 없음)
+    if change_notes:
+        gen_info["change_notes"] = change_notes
     if layout_ref_url:
         gen_info["layout_keep"] = {"source_url": layout_ref_url, "attached": bool(_layout_ref_attached)}
     updated_spec["generation"] = gen_info

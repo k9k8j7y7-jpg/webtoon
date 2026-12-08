@@ -25,6 +25,7 @@ class RegenerateRequest(BaseModel):
     seed: int | None = None
     params: dict | None = None
     user_note: str | None = None  # "수건 빼줘" 등 재생성 요청 문구 (최대 200자)
+    change_notes: str | None = None  # 장면 고치기: 칩 문장 + "이렇게 바꿔줘" (최대 400자) → MUST-APPLY 블록
     keep_layout: bool = False     # (181) 장면 고치기 "지금 구도 유지" — 현재 이미지를 이번 호출에만 레이아웃 참고로
 
 
@@ -163,6 +164,7 @@ async def regenerate_cut(
     regen_project_id = episode.project_id
     regen_user_id = current_user.id
     regen_layout_url = cut.image_url if (body and body.keep_layout and cut.image_url) else None
+    regen_change_notes = ((body.change_notes or "").strip()[:400] or None) if body else None
 
     # spec 수정사항을 미리 저장
     if body and body.params:
@@ -186,6 +188,7 @@ async def regenerate_cut(
                 db=bg_db,
                 user_note=regen_user_note,
                 **({"layout_ref_url": regen_layout_url} if regen_layout_url else {}),
+                **({"change_notes": regen_change_notes} if regen_change_notes else {}),
             )
             bg_db.commit()
             return result

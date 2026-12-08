@@ -548,10 +548,14 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
   const [rewriteLoading, setRewriteLoading] = useState(false);
   const [rewritePrevAction, setRewritePrevAction] = useState(null); // 되돌리기용
   const [suggestedChars, setSuggestedChars] = useState([]); // ref_key[]
+  const [appliedRequests, setAppliedRequests] = useState([]); // "이렇게 바꿔줘"로 반영한 요청들 → change_notes
+  const [regenConfirm, setRegenConfirm] = useState(false); // (182) 패킷 차감 인라인 확인
 
   const openStoryboardEditor = (cut) => {
     const currentCharIds = (cut.characters || []).map(c => typeof c === 'string' ? c : c.character_id);
     setRewriteRequest('');
+    setAppliedRequests([]);
+    setRegenConfirm(false);
     setRewritePrevAction(null);
     setSuggestedChars([]);
     setStoryboardEdit({
@@ -607,6 +611,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       const currentIds = storyboardEdit.form.characterIds;
       const newSuggestions = (data.suggested_characters || []).filter(rk => !currentIds.includes(rk));
       setSuggestedChars(newSuggestions);
+      setAppliedRequests(prev => prev.includes(rewriteRequest.trim()) ? prev : [...prev, rewriteRequest.trim()]);
       setRewriteRequest('');
     } catch (err) {
       setError(err.response?.data?.detail || '장면 설명 고쳐 쓰기 실패');
@@ -647,6 +652,13 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       if (andRegenerate) {
         // (181) 구도 유지 ON일 때만 keep_layout 전달 — OFF면 기존 요청과 동일
         const regenBody = form.keep_layout && cut.image_url ? { mode: 'reseed', keep_layout: true } : { mode: 'reseed' };
+        // 변경 지시: 켜진 칩 문장 + "이렇게 바꿔줘" 요청(반영한 것 + 입력 중인 것) → MUST-APPLY 블록. 없으면 키 없음
+        const notes = [
+          ...SCENE_PRESETS.filter(p => (form.action || '').includes(p.sentence)).map(p => p.sentence),
+          ...appliedRequests,
+          ...(rewriteRequest.trim() && !appliedRequests.includes(rewriteRequest.trim()) ? [rewriteRequest.trim()] : []),
+        ];
+        if (notes.length) regenBody.change_notes = notes.join(' ').slice(0, 400);
         const { data } = await api.post(`/cuts/${cut.cut_id}/regenerate`, regenBody);
         setStoryboardEdit(null);
         setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 1 } });
@@ -1967,7 +1979,30 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
               <ExternalLink size={12} /> 콘티 전체 보기
             </a>
 
-            {/* 버튼 */}
+            {/* 버튼 — (182) 패킷 차감은 인라인 확인 단계 */}
+            {regenConfirm ? (
+              <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/60" data-testid="regen-confirm">
+                <p className="text-sm font-bold text-amber-800 dark:text-amber-300 mb-2">
+                  {gateStatus?.purpose === 'detail_page' ? 2 : 1}패킷을 사용해서 다시 그려요. 계속할까요?
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => setRegenConfirm(false)}
+                    disabled={savingStoryboard}
+                    className="px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-full disabled:opacity-50"
+                  >
+                    아니요
+                  </button>
+                  <button
+                    onClick={() => saveStoryboard(true)}
+                    disabled={savingStoryboard || !!job}
+                    className="flex items-center gap-1 px-4 py-2 bg-amber-500 text-white rounded-full text-sm font-bold hover:bg-amber-600 transition-all shadow-sm disabled:opacity-50"
+                  >
+                    <RefreshCw size={14} /> {savingStoryboard ? '처리 중...' : '네, 다시 그리기'}
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div className="flex justify-end gap-2 mt-2">
               <button
                 onClick={() => setStoryboardEdit(null)}
@@ -1983,17 +2018,14 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                 <Save size={14} /> 저장만
               </button>
               <button
-                onClick={() => {
-                  const pkt = gateStatus?.purpose === 'detail_page' ? 2 : 1;
-                  if (!window.confirm(`${pkt}패킷을 사용합니다. 계속할까요?`)) return;
-                  saveStoryboard(true);
-                }}
+                onClick={() => setRegenConfirm(true)}
                 disabled={savingStoryboard || !!job}
                 className="flex items-center gap-1 px-4 py-2 bg-amber-500 text-white rounded-full text-sm font-bold hover:bg-amber-600 hover:-translate-y-0.5 transition-all shadow-sm disabled:opacity-50"
               >
-                <RefreshCw size={14} /> {savingStoryboard ? '처리 중...' : `저장 후 다시 그리기 · ${gateStatus?.purpose === 'detail_page' ? 2 : 1}패킷`}
+                <RefreshCw size={14} /> {`저장 후 다시 그리기 · ${gateStatus?.purpose === 'detail_page' ? 2 : 1}패킷`}
               </button>
             </div>
+            )}
           </div>
         </div>
       )}
