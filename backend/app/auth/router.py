@@ -1,3 +1,4 @@
+import hmac
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -18,6 +19,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 class OAuthCallbackRequest(BaseModel):
     code: str
+    # 네이버 CSRF 방지(188): state = 인가 응답 URL 값, expected_state = 로그인 화면이 저장한 난수
+    state: str | None = None
+    expected_state: str | None = None
 
 
 class AuthResponse(BaseModel):
@@ -37,9 +41,22 @@ async def oauth_callback(
             detail=f"Unsupported provider: {provider}",
         )
 
+    if provider == "naver":
+        if (
+            not body.state
+            or not body.expected_state
+            or len(body.state) < 16
+            or not hmac.compare_digest(body.state, body.expected_state)
+        ):
+            logger.warning("naver state mismatch (present=%s/%s)", bool(body.state), bool(body.expected_state))
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="로그인 요청이 만료됐거나 올바르지 않습니다. 다시 로그인해주세요.",
+            )
+
     handler = EXCHANGE_HANDLERS[provider]
     try:
-        oauth_info = await handler(body.code)
+        oauth_info = await handler(body.code, body.state) if provider == "naver" else await handler(body.code)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

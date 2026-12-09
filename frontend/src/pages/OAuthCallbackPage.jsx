@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/client';
+import { NAVER_STATE_KEY } from '../utils/oauthState';
 
 export default function OAuthCallbackPage() {
   const { provider } = useParams();
   const navigate = useNavigate();
   const { login } = useAuth();
   const [error, setError] = useState('');
+  const startedRef = useRef(false);
 
   useEffect(() => {
+    // StrictMode 이중 실행 방지: 코드·state는 1회용
+    if (startedRef.current) return;
+    startedRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
 
@@ -21,7 +26,15 @@ export default function OAuthCallbackPage() {
     const redirectTo = sessionStorage.getItem('login_redirect') || '/my';
     sessionStorage.removeItem('login_redirect');
 
-    api.post(`/auth/${provider}/callback`, { code })
+    const body = { code };
+    if (provider === 'naver') {
+      // URL state와 로그인 화면이 저장한 state를 함께 보냄 → 서버가 대조(불일치 400)
+      body.state = params.get('state') || '';
+      body.expected_state = sessionStorage.getItem(NAVER_STATE_KEY) || '';
+      sessionStorage.removeItem(NAVER_STATE_KEY);
+    }
+
+    api.post(`/auth/${provider}/callback`, body)
       .then(({ data }) => {
         if (data.welcome_packets) {
           sessionStorage.setItem('welcome_packets', String(data.welcome_packets));

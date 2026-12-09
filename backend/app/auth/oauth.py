@@ -80,7 +80,7 @@ async def exchange_kakao(code: str) -> OAuthUserInfo:
     )
 
 
-async def exchange_naver(code: str) -> OAuthUserInfo:
+async def exchange_naver(code: str, state: str | None = None) -> OAuthUserInfo:
     async with httpx.AsyncClient() as client:
         token_resp = await client.post(
             "https://nid.naver.com/oauth2.0/token",
@@ -89,6 +89,7 @@ async def exchange_naver(code: str) -> OAuthUserInfo:
                 "client_id": settings.NAVER_CLIENT_ID,
                 "client_secret": settings.NAVER_CLIENT_SECRET,
                 "code": code,
+                "state": state or "",
             },
         )
         token_resp.raise_for_status()

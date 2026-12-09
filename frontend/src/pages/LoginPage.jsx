@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { NAVER_STATE_KEY, makeOAuthState } from '../utils/oauthState';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/WEBTOON';
 
 // 각 소셜 로그인 authorize URL 생성
-function getOAuthUrl(provider) {
+function getOAuthUrl(provider, naverState) {
   const redirectUri = `${window.location.origin}${API_BASE}/login/callback/${provider}`;
 
   switch (provider) {
@@ -17,8 +18,6 @@ function getOAuthUrl(provider) {
           redirect_uri: redirectUri,
           response_type: 'code',
           scope: 'openid email profile',
-          access_type: 'offline',
-          prompt: 'consent',
         })
       );
     case 'kakao':
@@ -37,7 +36,7 @@ function getOAuthUrl(provider) {
           client_id: '7g4chvn9py7SOHj_tXUu',
           redirect_uri: redirectUri,
           response_type: 'code',
-          state: 'projectt',
+          state: naverState,
         })
       );
     default:
@@ -90,6 +89,10 @@ const providers = [
 
 export default function LoginPage() {
   const location = useLocation();
+  const [naverState] = useState(makeOAuthState);
+  useEffect(() => {
+    sessionStorage.setItem(NAVER_STATE_KEY, naverState);
+  }, [naverState]);
   useEffect(() => {
     const from = location.state?.from;
     if (from && from !== '/' && from !== '/login') {
@@ -114,7 +117,7 @@ export default function LoginPage() {
           {providers.map((p) => (
             <a
               key={p.id}
-              href={getOAuthUrl(p.id)}
+              href={getOAuthUrl(p.id, naverState)}
               className={`flex items-center justify-center gap-3 w-full py-3 rounded-xl font-bold text-sm transition-all hover:-translate-y-0.5 shadow-sm ${p.bg} ${p.text} ${p.hoverBg} ${p.border || ''}`}
             >
               {p.icon}
