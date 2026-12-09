@@ -61,6 +61,7 @@ def get_my_packet_history(
         "generation": "이미지 생성",
         "refund": "생성 실패 환불",
         "admin_grant": "관리자 지급",
+        "welcome": "가입 환영",
     }
 
     return {

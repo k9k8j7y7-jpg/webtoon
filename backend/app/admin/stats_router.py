@@ -125,6 +125,9 @@ def stats_money(
         used_raw = db.execute(
             text(f"SELECT COALESCE(SUM(ABS(pt.delta)), 0) FROM packet_transactions pt WHERE pt.reason = 'generation' AND {wh_pt}"), p
         ).scalar()
+        welcome = db.execute(
+            text(f"SELECT COALESCE(SUM(pt.delta), 0) FROM packet_transactions pt WHERE pt.reason = 'welcome' AND {wh_pt}"), p
+        ).scalar()
         refunded = db.execute(
             text(f"SELECT COALESCE(SUM(pt.delta), 0) FROM packet_transactions pt WHERE pt.reason = 'refund' AND {wh_pt}"), p
         ).scalar()
@@ -140,7 +143,8 @@ def stats_money(
 
         result["packets"] = {
             "sold": int(_safe(sold)),
-            "granted": int(_safe(granted)),
+            "granted": int(_safe(granted)),  # 관리자 지급만(가입 환영 제외, 190)
+            "welcome": int(_safe(welcome)),
             "used": int(_safe(used_raw)),
             "refunded": int(_safe(refunded)),
             "balance_total": int(_safe(balance_total)),
@@ -401,13 +405,13 @@ def stats_people(
         welcome_total = db.execute(
             text(
                 "SELECT COUNT(DISTINCT pt.user_id) FROM packet_transactions pt "
-                "WHERE pt.reason = 'admin_grant'"
+                "WHERE pt.reason = 'welcome'"
             )
         ).scalar() or 0
         welcome_churned = db.execute(
             text(
                 "SELECT COUNT(DISTINCT pt.user_id) FROM packet_transactions pt "
-                "WHERE pt.reason = 'admin_grant' "
+                "WHERE pt.reason = 'welcome' "
                 "AND pt.user_id NOT IN (SELECT DISTINCT user_id FROM orders WHERE status = 'paid') "
                 "AND pt.user_id NOT IN (SELECT DISTINCT user_id FROM generation_logs)"
             )

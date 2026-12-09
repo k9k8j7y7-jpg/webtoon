@@ -83,7 +83,7 @@ async def oauth_callback(
         db.refresh(user)
         # 환영 패킷 3개 지급 + 알림
         try:
-            grant_packets(user.id, 3, db)
+            grant_packets(user.id, 3, db, reason="welcome")
             notify(
                 db, user.id,
                 type="welcome",

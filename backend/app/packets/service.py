@@ -170,15 +170,21 @@ def refund_packets(
     return new_balance
 
 
+GRANT_REASONS = ("admin_grant", "welcome")  # welcome = 가입 환영(190, step43)
+
+
 def grant_packets(
     user_id: int,
     amount: int,
     db: Session,
+    reason: str = "admin_grant",
 ) -> int:
-    """관리자 패킷 지급.
+    """패킷 지급. reason: admin_grant(관리자·보정 환불) | welcome(가입 환영).
 
     Returns: 지급 후 잔량
     """
+    if reason not in GRANT_REASONS:
+        raise ValueError(f"unknown grant reason: {reason}")
     _ensure_balance(user_id, db)
 
     row = db.execute(
@@ -202,13 +208,13 @@ def grant_packets(
         {
             "uid": user_id,
             "delta": amount,
-            "reason": "admin_grant",
+            "reason": reason,
             "bal": new_balance,
         },
     )
 
     logger.warning(
-        "Packet grant: user=%s, amount=%d, balance=%d→%d",
-        user_id, amount, balance, new_balance,
+        "Packet grant(%s): user=%s, amount=%d, balance=%d→%d",
+        reason, user_id, amount, balance, new_balance,
     )
     return new_balance

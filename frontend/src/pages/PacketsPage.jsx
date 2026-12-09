@@ -8,12 +8,14 @@ const REASON_ICON = {
   generation: ArrowDownCircle,
   refund: ArrowUpCircle,
   admin_grant: ArrowUpCircle,
+  welcome: ArrowUpCircle,
   purchase: ArrowUpCircle,
 };
 const REASON_COLOR = {
   generation: 'text-red-500',
   refund: 'text-emerald-500',
   admin_grant: 'text-comic-blue',
+  welcome: 'text-comic-blue',
   purchase: 'text-comic-orange',
 };
 const PRODUCT_DESC = {
