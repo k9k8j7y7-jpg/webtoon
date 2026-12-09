@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Menu, Sparkles, Film, Share2 } from 'lucide-react';
+import BrandLogo from '../components/BrandLogo';
 import MobileDrawer from '../components/MobileDrawer';
 import AuthorLink from '../components/AuthorLink';
 import NotificationBell from '../components/NotificationBell';
@@ -192,7 +193,8 @@ export default function LandingPage() {
             >
               <Menu size={22} />
             </button>
-            <h1 className="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-cyan-400 tracking-tighter cursor-pointer" onClick={() => window.scrollTo({top: 0, behavior: 'smooth'})}>
+            <h1 className="flex items-center gap-2 text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-500 to-cyan-400 tracking-tighter cursor-pointer" onClick={() => window.scrollTo({top: 0, behavior: 'smooth'})}>
+              <BrandLogo size={28} />
               EziToon
             </h1>
             <nav className="hidden md:flex gap-6 text-sm font-medium text-gray-300">

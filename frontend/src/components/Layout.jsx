@@ -1,6 +1,7 @@
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { LogOut, Sparkles, Package, HelpCircle, Menu, Sun, Moon, MessageSquare, FileText, UserCircle, Users, X } from 'lucide-react';
+import { LogOut, Package, HelpCircle, Menu, Sun, Moon, MessageSquare, FileText, UserCircle, Users, X } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 import { useState, useEffect, useRef } from 'react';
 import useHeaderCounts from '../hooks/useHeaderCounts';
 import NoticeBar from './NoticeBar';
@@ -97,7 +98,7 @@ export default function Layout() {
               <Menu size={22} />
             </button>
             <Link to="/" className="flex items-center gap-2 text-xl font-bold font-serif text-ink-black dark:text-transparent dark:bg-clip-text dark:bg-gradient-to-r dark:from-purple-500 dark:to-cyan-400 no-underline hover:text-comic-orange transition-colors">
-              <Sparkles size={22} className="text-comic-blue dark:text-cyan-400" />
+              <BrandLogo size={24} />
               EziToon
             </Link>
           </div>

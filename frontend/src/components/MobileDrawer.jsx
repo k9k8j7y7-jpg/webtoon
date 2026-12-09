@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X, Home, Palette, Image, Package, Bell, HelpCircle, MessageSquare, FileText, Shield, Sun, Moon, LogOut, Settings, Users, Inbox, ShieldCheck, UserCircle, Sparkles, PenLine } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 import { useTheme } from '../contexts/ThemeContext';
 
 export default function MobileDrawer({ open, onClose, user, packets, unreadCount = 0, onLogout }) {
@@ -56,7 +57,8 @@ export default function MobileDrawer({ open, onClose, user, packets, unreadCount
       <div className="fixed top-0 left-0 h-full w-72 bg-white dark:bg-night-bg z-[61] shadow-2xl flex flex-col">
         {/* 헤더 */}
         <div className="flex items-center justify-between px-4 h-14 border-b border-border dark:border-night-border shrink-0">
-          <span className="text-lg font-bold font-serif text-ink-black dark:text-transparent dark:bg-clip-text dark:bg-gradient-to-r dark:from-purple-500 dark:to-cyan-400">
+          <span className="flex items-center gap-2 text-lg font-bold font-serif text-ink-black dark:text-transparent dark:bg-clip-text dark:bg-gradient-to-r dark:from-purple-500 dark:to-cyan-400">
+            <BrandLogo size={24} />
             EziToon
           </span>
           <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-white rounded transition-colors">

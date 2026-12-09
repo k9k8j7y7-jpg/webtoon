@@ -3,6 +3,7 @@
 // tag는 쓰지 않는다(같은 종류 알림이 서로 덮어쓰지 않고 쌓이도록)
 
 const DEFAULT_ICON = '/WEBTOON/icons/icon-192.png';
+const BADGE_ICON = '/WEBTOON/icons/badge-96.png'; // 안드로이드 상태바: 흰 단색 실루엣
 const DEFAULT_LINK = '/WEBTOON/';
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -20,7 +21,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body: data.body || '',
       icon: data.icon || DEFAULT_ICON,
-      badge: DEFAULT_ICON,
+      badge: BADGE_ICON,
       data: { link: data.link || DEFAULT_LINK, notification_id: data.notification_id || null },
     }),
   );

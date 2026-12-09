@@ -28,11 +28,13 @@ import AuthorPage from './pages/AuthorPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import QuickPage from './pages/QuickPage';
+import NotFoundPage from './pages/NotFoundPage';
+import LoadingScreen from './components/LoadingScreen';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-gray-400">로딩 중...</div>;
+  if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   return children;
 }
@@ -90,6 +92,8 @@ function AppRoutes() {
         <Route path="/inquiries/new" element={<InquiryNewPage />} />
         <Route path="/inquiries/:inquiryId" element={<InquiryDetailPage />} />
       </Route>
+
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
