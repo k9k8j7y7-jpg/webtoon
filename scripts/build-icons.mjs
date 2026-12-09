@@ -1,8 +1,8 @@
 // 이지툰 아이콘 일괄 생성 (187)
-// 원본: frontend/public/brand/icon-source.png (둥근 사각 + 흰 배경 + 아래 그림자)
+// 원본: frontend/brand-src/icon-source.png(public 밖 — 배포 안 됨) (둥근 사각 + 흰 배경 + 아래 그림자)
 // 실행: node scripts/build-icons.mjs   (sharp = frontend devDependency)
 //
-// 1) 둥근 사각 경계(채도 기준 측정)로 크롭 + 사각 밖 투명 → brand/icon-master.png (1024)
+// 1) 둥근 사각 경계(채도 기준 측정)로 크롭 + 사각 밖 투명 → brand-src/icon-master.png (1024)
 // 2) favicon.ico(16·32·48) / favicon-16·32.png / apple-touch-icon 180 / PWA 192·512 /
 //    maskable 192·512(안전 영역 여백) / 로고 96 / 푸시 badge 96(흰 단색 실루엣)
 import { createRequire } from 'node:module';
@@ -16,7 +16,8 @@ const require = createRequire(join(FRONT, 'package.json'));
 const sharp = require('sharp');
 
 const PUB = join(FRONT, 'public');
-const SRC = join(PUB, 'brand', 'icon-source.png');
+const BRAND = join(FRONT, 'brand-src');
+const SRC = join(BRAND, 'icon-source.png');
 const ICONS = join(PUB, 'icons');
 mkdirSync(ICONS, { recursive: true });
 
@@ -56,7 +57,7 @@ const masterBuf = await sharp(SRC)
   .png()
   .toBuffer();
 const master = await sharp(masterBuf).resize(1024, 1024).png().toBuffer();
-await sharp(master).toFile(join(PUB, 'brand', 'icon-master.png'));
+await sharp(master).toFile(join(BRAND, 'icon-master.png'));
 
 // ── 2. 파생 파일 ─────────────────────────────────────────
 const out = (name) => join(ICONS, name);
@@ -161,4 +162,4 @@ await sharp(badgeFull)
   .png({ compressionLevel: 9 })
   .toFile(out('badge-96.png'));
 
-console.log('written:', [...Object.keys(files), 'badge-96.png', '../favicon.ico', '../brand/icon-master.png'].join(', '));
+console.log('written:', [...Object.keys(files), 'badge-96.png', 'public/favicon.ico', 'brand-src/icon-master.png'].join(', '));
