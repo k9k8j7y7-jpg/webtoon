@@ -1,6 +1,11 @@
 # 진행 상태 추적
 
-## 현재: 내 마케팅(지시서-마케팅리포트) 커밋 2 프론트 완료 → 커밋 3(손님 후기로 시작하기) 대기 (2026-12-10)
+## 현재: 내 마케팅 커밋 3(손님 후기로 시작하기) 배포·검증 완료 → 커밋 4(플래그·문서) 대기 (2026-12-10)
+- 5ea99f8·f5e0ed6: prompts/review_toon.py, POST /ad/review-toon(무료·일 5회)·GET remaining, POST /marketing/reports/{id}/review-toons/{i}/start, idea_brief.origin=review·review_toon·scene_outline, note 고정(selection 저장 시 강제), 대본 beats 순서(instatoon_ad+origin=review만), 브리프 후기 카드·리포트 후기 카드·HowMadeCard "시작"
+- 운영 테스트 데이터: testuser1 ep256(후기 인스타툰, 대본 4컷까지) 보존 — 커밋 4 확인 후 삭제 판단. testuser1 오늘 review_toon 5/5 소진(429 확인)
+- 남은 확인: 응답 remaining_today 스냅샷 수정(f5e0ed6)은 내일 한도 초기화 후 1회 확인
+
+## (이전) 내 마케팅 커밋 2 프론트 (2026-12-10)
 - 커밋 2: /marketing 목록·새 리포트·리포트 화면, 내 작품 배너, 브리프 프리필 카드, 요금표 행. 운영 테스트 리포트 7(리뷰 5, 화면 캡처용) 보존
 - 남은 판단: max_tokens 4500에서 출력 4,4xx토큰 — 1회 잘림(재시도로 157초·210원) 발생, 출력 축소 또는 상한 조정 필요
 
