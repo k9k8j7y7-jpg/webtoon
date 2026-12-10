@@ -1,5 +1,10 @@
 # 진행 상태 추적
 
+## 현재: 내 마케팅(지시서-마케팅리포트) 커밋 1 백엔드 완료 → 커밋 2 프론트 대기 (2026-12-10)
+- step44 운영 적용(백업 `~/backups/project_t_before_step44_20261210_0531.sql.gz`): marketing_reports(draft·packet_tx_id) + Sonnet text 단가
+- `app/marketing/`(입력 보강·run job·목록/상세/상태/삭제·제시→새 작품), 금지어 사전, (203) /jobs 소유자 확인. 플래그 임시: 관리자 + `FEATURE_MARKETING_USERS`(기본 "1,6") — 커밋 4에서 정리
+- 운영 테스트 데이터: testuser1 리포트 1(리뷰 5)·2(리뷰 없음) 보존(커밋 2 화면 확인용), 실패 테스트 3 삭제, 테스트 작품 ep253·254 삭제
+
 ## 현재: 구독·알림 3단계(웹푸시+PWA) — step32 운영 적용·백엔드/프론트 배포 완료, 실기기 확인 대기 (2026-10-11)
 - 운영: step32 적용(회원 4명 notify_prefs 전부 true), 서버 venv pywebpush 2.5.0, 서버 .env VAPID 3줄(로컬과 해시 일치, 백업 .env.bak.20261011), /push/public-key enabled
 - 프론트: main.jsx SW 등록, utils/push.js, 알림센터 PushToggleCard(토글·거부/미지원 안내·iOS 비-standalone 설치 안내), 설정 "알림 설정" 카드(#notify), ToggleSwitch 공용
