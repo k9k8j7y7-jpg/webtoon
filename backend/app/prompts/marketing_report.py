@@ -151,7 +151,7 @@ def _norm_type(t: str) -> str:
     return "공감형"  # 목록 밖(예: 감성형) → 가장 가까운 기본값
 
 
-def normalize_report(raw: dict, *, review_count: int, kind: str) -> dict:
+def normalize_report(raw: dict, *, review_count: int, kind: str, source_text: str = "") -> dict:
     """모델 출력 정리: 목록 밖 값 교정·이모지 제거·개수 제한·금지어 코드 검사·summary 보강."""
     r = _walk_strip({k: v for k, v in (raw or {}).items() if k != "_meta"})
     hyp = review_count == 0
@@ -192,7 +192,12 @@ def normalize_report(raw: dict, *, review_count: int, kind: str) -> dict:
 
     # 금지어 코드 검사 — head/sub/message/extra(tip·target)에 남은 것 대체 + 목록
     summary = r.get("summary") if isinstance(r.get("summary"), dict) else {}
-    banned = [b for b in (summary.get("banned") or []) if isinstance(b, dict) and b.get("from")]
+    # 모델이 적은 "바꾼 말"은 입력(설명·리뷰)에 실제로 있던 금지어만 남김 — 없는 말 목록 방지
+    from app.prompts.ad_banned_words import find as _find_banned
+    src_labels = set(_find_banned(source_text)) if source_text else None
+    banned = [b for b in (summary.get("banned") or []) if isinstance(b, dict) and b.get("from")
+              and (src_labels is None or b.get("from") in src_labels
+                   or any(lbl in str(b.get("from")) or str(b.get("from")) in lbl for lbl in src_labels))]
     for s in strats:
         for f in ("headline", "sub", "message", "tip", "target"):
             new, found = scrub(s.get(f) or "")

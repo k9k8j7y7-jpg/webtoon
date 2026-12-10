@@ -119,7 +119,12 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
             max_tokens=REPORT_MAX_TOKENS, timeout=REPORT_TIMEOUT,
         )
         meta = raw.get("_meta") or {}
-        report = normalize_report(raw, review_count=len(inp.get("reviews") or []), kind=kind)
+        filled = inp.get("filled") or {}
+        source_text = "\n".join([str(filled.get("description") or inp.get("description") or ""),
+                                 str(filled.get("features") or "")]
+                                + [str(r.get("text", "")) for r in (inp.get("reviews") or [])])
+        report = normalize_report(raw, review_count=len(inp.get("reviews") or []), kind=kind,
+                                  source_text=source_text)
         report["_meta"] = {**meta, "model": "claude-sonnet-4-6"}
     except Exception as e:
         logger.error("marketing report %d failed: %s", report_id, e, exc_info=True)
