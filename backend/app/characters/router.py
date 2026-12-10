@@ -334,6 +334,8 @@ async def list_characters(
             "name": c.name,
             "status": c.status,
             "is_photo_real": c.is_photo_real,
+            # (192) 장면 고치기 칩 문장 "인물"→"캐릭터" 판정용 — 상세(_character_detail)와 같은 판정
+            "is_animal": _is_animal_for(c, db),
             "image_count": len(c.images),
             "front_image_url": front_url,
         })
