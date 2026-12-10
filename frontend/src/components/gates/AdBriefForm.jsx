@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
-import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2, BarChart3 } from 'lucide-react';
+import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2, BarChart3, MessageSquareQuote } from 'lucide-react';
 import { AD_PURPOSES, AD_MOODS, styleKo } from '../../utils/adBriefLabels';
 
 // ref_brief API 응답 → 폼 state 매핑
@@ -36,6 +36,9 @@ const CUT_COUNT_RULES = {
   instatoon_ad: { chips: [4, 6, 8], min: 4, max: 10 },
   brand_series: { chips: [6, 8, 10], min: 4, max: 20 },
 };
+
+// 손님 후기 웹툰 고정 부연 (서버 prompts/review_toon.py REVIEW_NOTE와 동일)
+const REVIEW_NOTE = '실제 고객 후기를 바탕으로 재구성했어요';
 
 const MSG_PLACEHOLDERS = [
   '예: 우리 가게 시그니처 메뉴를 알리고 싶어요',
@@ -116,6 +119,25 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
     api.get('/marketing/reports').then(({ data }) => setHasReports((data.reports || []).some(r => r.status === 'done'))).catch(() => {});
   }, [mk, user]);
 
+  // ── 손님 후기로 시작하기 (인스타툰 · idea_brief.origin=review) ──
+  const showReviewEntry = purpose === 'instatoon_ad' && !!user?.features?.marketing;
+  const savedReview = gateStatus?.idea_brief?.origin === 'review' ? (gateStatus?.idea_brief?.review_toon || null) : null;
+  const [rvResult, setRvResult] = useState(null);   // 이번 화면에서 만든 결과
+  const [rvReset, setRvReset] = useState(false);    // [다른 후기로] → 입력 다시 보기
+  const review = rvResult || (rvReset ? null : savedReview);
+  const reviewActive = !!(rvResult || savedReview || rvReset);  // 고정 note 판정 (입력 다시 보기 중에도 유지)
+  const [rvText, setRvText] = useState('');
+  const [rvBusy, setRvBusy] = useState(false);
+  const [rvError, setRvError] = useState('');
+  const [rvRemaining, setRvRemaining] = useState(null);
+  const [rvCopyToggle, setRvCopyToggle] = useState(true);
+  const [rvOpen, setRvOpen] = useState(true);
+  useEffect(() => {
+    if (!showReviewEntry || review) return;
+    api.get('/ad/review-toon/remaining').then(({ data }) => setRvRemaining(data.remaining_today)).catch(() => {});
+  }, [showReviewEntry, review]);
+  const isFixedNote = (el) => reviewActive && el.role === 'note' && el.text === REVIEW_NOTE;
+
   // ref_brief → extra_lines 프리필 힌트
   const [refExtraHint, setRefExtraHint] = useState('');
 
@@ -169,6 +191,50 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
     }
     if (restored.length) setExtraLines(restored);
   }, [episodeId]);
+
+  // ── 손님 후기 → 4컷 프리필 ──
+  const handleReviewToon = async (file) => {
+    if (rvBusy) return;
+    if (!file && rvText.trim().length < 10) { setRvError('후기를 한 문장 이상 붙여 넣어 주세요'); return; }
+    setRvBusy(true);
+    setRvError('');
+    try {
+      const form = new FormData();
+      if (file) form.append('review_image', file);
+      else form.append('review_text', rvText.trim());
+      form.append('episode_id', String(episodeId));
+      if (productName.trim()) form.append('product_name', productName.trim());
+      const { data } = await api.post('/ad/review-toon', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setRvResult({
+        review_text: data.review_text, hook: data.hook, cuts: data.cuts, head: data.head, sub: data.sub,
+        not_in_review: data.not_in_review || [], banned: data.banned || [], ref_structure: data.ref_structure,
+      });
+      setRvReset(false);
+      setRvRemaining(data.remaining_today);
+      setRvCopyToggle(true);
+      setRvOpen(true);
+      // 프리필: 목적·전달 내용·분위기·4컷·고정 부연
+      if (data.prefill?.ad_purpose) setAdPurpose(data.prefill.ad_purpose);
+      if (data.prefill?.key_message) setKeyMessage(data.prefill.key_message);
+      setMood(data.prefill?.mood || 'emotional');
+      setTargetCuts(4);
+      setCustomCuts('');
+      setExtraLines(prev => [{ role: 'note', text: REVIEW_NOTE }, ...prev.filter(el => el.role !== 'note')]);
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setRvError(typeof detail === 'string' ? detail : '후기를 웹툰으로 바꾸지 못했어요');
+      if (err.response?.status === 429) setRvRemaining(0);
+    } finally {
+      setRvBusy(false);
+    }
+  };
+  const handleReviewImage = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) handleReviewToon(file);
+  };
 
   // ── 참고 광고 업로드 ──
   const handleRefUpload = async (e) => {
@@ -248,6 +314,9 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
           copy_design: refResult.copy_design,
           aspect: refResult.aspect,
         };
+      } else if (review?.ref_structure && rvCopyToggle) {
+        // 손님 후기 웹툰의 헤드·서브 = 참고 카피 구조
+        extras.ref_structure = review.ref_structure;
       } else if (mk?.ref_structure && mkCopyToggle) {
         // 마케팅 리포트 제시의 헤드·서브 = 참고 카피 구조 (ref_brief 경로와 같은 extras.ref_structure)
         extras.ref_structure = mk.ref_structure;
@@ -339,7 +408,9 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
       targetCuts: cutRule ? targetCuts : undefined,
       characterSuggestion: refResult?.character_suggestion || undefined,
       refBrief: refResult ? { copy_candidates: refResult.copy_candidates, copy_design: refResult.copy_design, aspect: refResult.aspect, excluded: refResult.excluded } : undefined,
-      extraLines: extraLines.filter(el => el.text.trim()),
+      extraLines: reviewActive
+        ? [{ role: 'note', text: REVIEW_NOTE }, ...extraLines.filter(el => el.role !== 'note' && el.text.trim())]
+        : extraLines.filter(el => el.text.trim()),
     });
   };
 
@@ -380,8 +451,10 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         </div>
       )}
 
+      {/* ── 시작 카드: 참고 광고 + (인스타툰) 손님 후기 — 나란히 (폰은 세로) ── */}
+      <div className={showReviewEntry ? 'grid grid-cols-1 sm:grid-cols-2 gap-4 items-start' : ''} data-testid="start-cards">
       {/* ── 참고 광고로 시작하기 ── */}
-      <div className="glass-card p-4 space-y-3">
+      <div className="glass-card p-4 space-y-3 min-w-0">
         {!refResult ? (
           <>
             <div className="flex items-start gap-3">
@@ -511,6 +584,107 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
             )}
           </>
         )}
+      </div>
+
+      {/* ── 손님 후기로 시작하기 (인스타툰) ── */}
+      {showReviewEntry && (
+        <div className="glass-card p-4 space-y-3 min-w-0" data-testid="review-toon-card">
+          {!review ? (
+            <>
+              <div className="flex items-start gap-3">
+                <MessageSquareQuote size={20} className="text-comic-orange mt-0.5 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-ink-black dark:text-white">손님 후기로 시작하기</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5" data-testid="review-toon-remaining">
+                    후기 하나로 4컷을 짜드려요 (무료 · 오늘 {rvRemaining ?? 5}번 남음)
+                  </p>
+                </div>
+              </div>
+              {rvBusy ? (
+                <div className="flex items-center gap-2 px-3 py-2 bg-orange-50 dark:bg-orange-900/20 rounded-xl text-xs font-bold text-comic-orange">
+                  <Loader2 size={14} className="animate-spin" /> 후기를 4컷으로 바꾸는 중 · 10~20초
+                </div>
+              ) : (
+                <>
+                  <textarea value={rvText} onChange={e => setRvText(e.target.value)} rows={3}
+                    placeholder="손님 후기 1개를 붙여 넣으세요"
+                    data-testid="review-toon-text"
+                    className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:border-comic-orange resize-none" />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => handleReviewToon(null)}
+                      disabled={rvRemaining === 0 || rvText.trim().length < 10} data-testid="review-toon-submit"
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-bold bg-comic-orange text-white disabled:opacity-50">
+                      <Sparkles size={14} /> 후기로 만들기
+                    </button>
+                    <label className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-bold cursor-pointer ${
+                      rvRemaining === 0 ? 'bg-gray-100 dark:bg-zinc-800 text-gray-400 cursor-not-allowed' : 'bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-zinc-700'
+                    }`}>
+                      <Camera size={14} /> 캡처로
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+                        onChange={handleReviewImage} disabled={rvRemaining === 0} data-testid="review-toon-image" />
+                    </label>
+                  </div>
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center break-keep">이름·아이디는 지워주세요. 없는 후기는 만들지 않고, 후기에 있는 말로만 짜요.</p>
+                </>
+              )}
+              {rvError && <p className="text-xs text-red-500 dark:text-red-400 font-bold text-center">{rvError}</p>}
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MessageSquareQuote size={16} className="text-comic-orange shrink-0" />
+                  <span className="text-xs font-bold text-comic-orange" data-testid="review-toon-applied">손님 후기로 만들었어요</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {showReviewEntry && (
+                    <button type="button" onClick={() => { setRvResult(null); setRvReset(true); setRvError(''); }}
+                      className="text-[10px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">다른 후기로</button>
+                  )}
+                  <button type="button" onClick={() => setRvOpen(o => !o)} aria-label="접기">
+                    {rvOpen ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
+                  </button>
+                </div>
+              </div>
+              {rvOpen && (
+                <div className="space-y-2.5">
+                  {review.review_text && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400 break-words line-clamp-3">“{review.review_text}”</p>
+                  )}
+                  {review.hook && <p className="text-sm font-bold text-ink-black dark:text-white break-keep">{review.hook}</p>}
+                  <ol className="space-y-1" data-testid="review-toon-beats">
+                    {(review.cuts || []).map((c, i) => (
+                      <li key={i} className="text-xs text-gray-600 dark:text-gray-300 flex gap-2 break-keep">
+                        <span className="shrink-0 px-1.5 rounded bg-orange-50 dark:bg-orange-900/20 text-comic-orange font-bold text-[10px] leading-5">{i + 1} {c.beat}</span>
+                        <span className="min-w-0">{c.line}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {review.ref_structure?.copy_candidates?.[0]?.head && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">참고 카피 구조</span>
+                        <label className="flex items-center gap-1 text-[10px] text-gray-400">
+                          <input type="checkbox" checked={rvCopyToggle} onChange={e => setRvCopyToggle(e.target.checked)} className="w-3 h-3 accent-amber-500" data-testid="review-copy-toggle" />
+                          이 카피 구조로
+                        </label>
+                      </div>
+                      <div className="px-3 py-1.5 bg-gray-50 dark:bg-zinc-800 rounded-lg text-xs">
+                        <span className="font-bold text-ink-black dark:text-white">{review.ref_structure.copy_candidates[0].head}</span>
+                        {review.ref_structure.copy_candidates[0].sub && <span className="text-gray-500 dark:text-gray-400"> / {review.ref_structure.copy_candidates[0].sub}</span>}
+                      </div>
+                    </div>
+                  )}
+                  {review.not_in_review?.length > 0 && (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400 break-keep">후기에 없는 내용이 섞였어요: {review.not_in_review.join(' · ')}</p>
+                  )}
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500 break-keep">그림 아래에 “{REVIEW_NOTE}”가 항상 들어가요</p>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       </div>
 
       {/* ── 브리프 입력 ── */}
@@ -801,7 +975,17 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
             {/* 현재 추가된 줄 */}
             {extraLines.map((el, i) => {
               const rule = EXTRA_ROLES.find(r => r.role === el.role) || EXTRA_ROLES[0];
-              const over = el.text.length > rule.maxLen;
+              const fixed = isFixedNote(el);
+              const over = !fixed && el.text.length > rule.maxLen;
+              if (fixed) {
+                return (
+                  <div key={i} className="flex items-center gap-2 mb-2" data-testid="review-note-fixed">
+                    <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 w-14 shrink-0">부연 · 고정</span>
+                    <div className="flex-1 text-xs px-3 py-2 rounded-lg border border-border dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 break-keep">{el.text}</div>
+                    <span className="w-[14px] shrink-0" />
+                  </div>
+                );
+              }
               return (
                 <div key={i} className="flex items-center gap-2 mb-2">
                   <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400 w-14 shrink-0">
@@ -824,7 +1008,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
                 </div>
               );
             })}
-            {extraLines.some((el) => { const r = EXTRA_ROLES.find(x => x.role === el.role); return r && el.text.length > r.maxLen; }) && <p className="text-[10px] text-red-500 mb-1">짧게 써 주세요</p>}
+            {extraLines.some((el) => { const r = EXTRA_ROLES.find(x => x.role === el.role); return r && !isFixedNote(el) && el.text.length > r.maxLen; }) && <p className="text-[10px] text-red-500 mb-1">짧게 써 주세요</p>}
             {/* 추가 버튼 */}
             <div className="flex flex-wrap gap-1.5">
               {EXTRA_ROLES.filter(r => !extraLines.some(el => el.role === r.role)).map(r => (

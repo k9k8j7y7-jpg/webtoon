@@ -7,6 +7,7 @@ GET    /marketing/reports/{id}                 상세
 GET    /marketing/reports/{id}/status          상태(DB 기준 — 재시작에도 유지)
 DELETE /marketing/reports/{id}                 soft 삭제(리뷰 원문 함께 비움)
 POST   /marketing/reports/{id}/strategies/{i}/start  제시 → 새 작품 + 브리프 프리필
+POST   /marketing/reports/{id}/review-toons/{i}/start  후기 카드 → 후기 4컷(무료·일 5회) → 새 인스타툰
 """
 
 import json
@@ -426,3 +427,76 @@ def start_strategy(report_id: int, index: int, db: Session = Depends(get_db),
     logger.info("marketing start: user=%d report=%d idx=%d purpose=%s ep=%d",
                 current_user.id, rep.id, index, purpose, ep.id)
     return {"episode_id": ep.id, "project_id": proj.id, "track": track, "type": purpose}
+
+
+# ── 5. 후기 카드 → 손님 후기 인스타툰 (커밋 3) ──
+
+def _find_full_review(reviews: list, quote: str) -> str:
+    """후기 카드 인용 한 줄 → 그 줄이 들어 있는 후기 전체. 못 찾으면 인용 그대로."""
+    q = " ".join((quote or "").split())
+    if not q:
+        return ""
+    for r in reviews or []:
+        t = " ".join(str((r or {}).get("text") or "").split())
+        if t and (q in t or t in q):
+            return t
+    # 앞 15자로 느슨하게
+    head = q[:15]
+    for r in reviews or []:
+        t = " ".join(str((r or {}).get("text") or "").split())
+        if head and head in t:
+            return t
+    return q
+
+
+@router.post("/reports/{report_id}/review-toons/{index}/start")
+async def start_review_toon(report_id: int, index: int, db: Session = Depends(get_db),
+                            current_user: User = Depends(get_current_user)):
+    """리포트 후기 카드 → 후기 4컷 생성(무료·일 5회) → 새 인스타툰 작품 + 브리프 프리필."""
+    rep = _get_report(db, report_id, current_user)
+    if rep.status != "done" or not rep.report_json:
+        raise HTTPException(status_code=400, detail="분석이 끝난 리포트만 만들 수 있어요")
+    cands = (rep.report_json or {}).get("review_toon_candidates") or []
+    if not (0 <= index < len(cands)):
+        raise HTTPException(status_code=404, detail="후기를 찾을 수 없어요")
+
+    from app.ad.router import (REVIEW_TOON_LIMIT_MSG, REVIEW_TOON_PURPOSE, _remaining_today,
+                               generate_review_toon)
+    if _remaining_today(db, current_user.id, REVIEW_TOON_PURPOSE) <= 0:
+        raise HTTPException(status_code=429, detail=REVIEW_TOON_LIMIT_MSG)
+
+    inp = rep.input_json or {}
+    review = _find_full_review(inp.get("reviews") or [], cands[index].get("review_quote", ""))
+    if len(review) < 5:
+        raise HTTPException(status_code=400, detail="후기 원문이 없어 만들 수 없어요")
+    try:
+        t, src = await generate_review_toon(current_user.id, review_text=review, product_name=rep.name)
+    except Exception as e:
+        logger.error("review_toon(report %d) failed: %s", rep.id, e)
+        raise HTTPException(status_code=422, detail="후기를 웹툰으로 바꾸지 못했어요. 다시 해 보세요")
+
+    from app.myworks.router import _auto_title, _find_or_create_default_project
+    from app.projects.models import Episode
+    from app.prompts import review_toon as rt
+    from app.workflow.gate import create_initial_gate_status
+
+    filled = inp.get("filled") or {}
+    product_info = "\n".join(x for x in (filled.get("description"), filled.get("features")) if x).strip()
+    gs = create_initial_gate_status(is_ad=True, purpose="instatoon_ad")
+    gs["target_cuts"] = 4
+    ib = dict(gs.get("idea_brief") or {})
+    ib.update(rt.build_prefill(t, src, source="report", kind=rep.kind, report_id=rep.id))
+    ib.update({
+        "product_name": rep.name,
+        "product_info": product_info[:2000],
+        "prefilled_from": f"review {rep.id}:{index}",
+        "copy": {"extra_lines": rt.merge_note_line([])},
+    })
+    gs["idea_brief"] = ib
+    proj = _find_or_create_default_project(db, current_user)
+    ep = Episode(project_id=proj.id, episode_no=0, title=_auto_title("instatoon_ad"), gate_status=gs)
+    db.add(ep)
+    db.commit()
+    db.refresh(ep)
+    logger.info("review_toon start: user=%d report=%d idx=%d ep=%d", current_user.id, rep.id, index, ep.id)
+    return {"episode_id": ep.id, "project_id": proj.id, "track": "instatoon", "type": "instatoon_ad"}

@@ -181,13 +181,31 @@ def _build_explain_addon(visual_points: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def get_ad_script_addon(target_cuts: int | None = None, series: bool = False, visual_points: list[dict] | None = None) -> str:
-    """인스타툰/연재툰 광고 대본 addon. target_cuts가 있으면 컷 수 구조 강제."""
+def build_review_structure(n: int) -> str:
+    """손님 후기 웹툰 컷 구조: 고민→계기→변화→만족. N>4면 단계 사이를 늘림(순서 유지)."""
+    if n <= 4:
+        return "[고민(훅 카피 + 후기 속 고민), 계기(제품을 알게 된 순간), 변화(써 본 느낌), 만족(결과·마무리)]"
+    extra = n - 4
+    per = [extra // 4 + (1 if i < extra % 4 else 0) for i in range(4)]
+    names = [("고민", "후기 속 고민"), ("계기", "제품을 알게 된 순간"), ("변화", "써 본 느낌"), ("만족", "결과·마무리")]
+    parts = []
+    for (beat, desc), k in zip(names, per):
+        parts.append(f"{beat}({desc})")
+        parts.extend(f"{beat}-이어서" for _ in range(k))
+    return "[" + ", ".join(parts) + "]"
+
+
+def get_ad_script_addon(target_cuts: int | None = None, series: bool = False, visual_points: list[dict] | None = None,
+                        structure_override: str | None = None) -> str:
+    """인스타툰/연재툰 광고 대본 addon. target_cuts가 있으면 컷 수 구조 강제.
+
+    structure_override: 인스타툰 컷 구조 문자열 대체(손님 후기 웹툰). None이면 기존 구조.
+    """
     if series:
         return _get_brand_series_addon(target_cuts, visual_points=visual_points)
     explain_addon = _build_explain_addon(visual_points or [])
     if target_cuts and isinstance(target_cuts, int) and target_cuts >= 4:
-        structure = _build_instatoon_structure(target_cuts)
+        structure = structure_override or _build_instatoon_structure(target_cuts)
         return f"""
 추가 원칙 (광고 웹툰 — 완결 필수 + 제품 자연 노출):
 - 이 에피소드는 광고 웹툰이다. 하나의 완결된 이야기를 만들어야 한다.
@@ -254,10 +272,6 @@ def _build_instatoon_structure(n: int) -> str:
     """인스타툰 임의 N컷 구조: 4/6/8 중 가장 가까운 구조를 N에 맞춰 늘리거나 줄임."""
     if n in _AD_CUT_STRUCTURES:
         return _AD_CUT_STRUCTURES[n]
-    # 가장 가까운 기준 구조 선택
-    base_keys = sorted(_AD_CUT_STRUCTURES.keys())
-    closest = min(base_keys, key=lambda k: abs(k - n))
-    base_parts = _AD_CUT_STRUCTURES[closest]
     # 기본 뼈대: 훅·문제·해결·CTA 고정, 중간(포인트·사용법) 조절
     fixed_head = ["훅(상황 제시)", "문제(갈등·고민)"]
     fixed_tail = ["CTA(결과·마무리)"]

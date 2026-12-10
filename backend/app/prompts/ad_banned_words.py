@@ -28,13 +28,13 @@ BANNED: list[tuple[str, str, str]] = [
 _COMPILED = [(re.compile(p), label, to) for p, label, to in BANNED]
 
 
-def prompt_block() -> str:
-    """시스템 지시에 넣을 금지어 → 대체어 표."""
+def prompt_block(target: str = "summary.banned") -> str:
+    """시스템 지시에 넣을 금지어 → 대체어 표. target = "바꾼 말"을 적을 JSON 위치."""
     rows = "\n".join(f"- {label} → {to}" for _, label, to in BANNED)
     return (
         "## 광고 금지어 (카피·message·대사에 쓰지 않는다. 쓰고 싶으면 대체어로)\n"
         f"{rows}\n"
-        "- 바꾼 경우 summary.banned에 {\"from\":\"원래 말\",\"to\":\"바꾼 말\"}로 적는다.\n"
+        f"- 바꾼 경우 {target}에 {{\"from\":\"원래 말\",\"to\":\"바꾼 말\"}}로 적는다.\n"
     )
 
 

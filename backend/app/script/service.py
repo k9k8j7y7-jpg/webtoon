@@ -93,8 +93,6 @@ async def generate_script(
         build_series_context_block,
         SERIES_SCRIPT_INSTRUCTION_ADDON,
         STANDALONE_SCRIPT_INSTRUCTION_ADDON,
-        AD_SCRIPT_INSTRUCTION_ADDON,
-        ONECUT_AD_SCRIPT_INSTRUCTION_ADDON,
         get_ad_script_addon,
     )
 
@@ -170,6 +168,27 @@ async def generate_script(
 등장인물은 모델 1명(필요 시 조연 1명까지). 새 인물을 여럿 만들지 마라.
 """
 
+    # 손님 후기 웹툰(인스타툰): 후기 4단계 beats → 컷 순서 고민→계기→변화→만족
+    _review_outline = []
+    if purpose == "instatoon_ad":
+        _rib = planning.get("idea_brief") or {}
+        if _rib.get("origin") == "review":
+            _review_outline = [b for b in (_rib.get("scene_outline") or []) if isinstance(b, dict)][:4]
+    if _review_outline:
+        _rt = (planning.get("idea_brief") or {}).get("review_toon") or {}
+        _beat_lines = "\n".join(
+            f"  {i + 1}. {b.get('beat', '')}: {b.get('scene', '')} / 대사 \"{b.get('line', '')}\""
+            for i, b in enumerate(_review_outline)
+        )
+        prompt += f"""
+손님 후기 흐름 (실제 고객 후기를 재구성한 광고 — 반드시 지킬 것):
+- 컷 순서는 고민 → 계기 → 변화 → 만족. 아래 단계를 이 순서대로 배치하라. 순서를 바꾸거나 단계를 빼지 마라.
+{_beat_lines}
+- 4컷이면 1컷=고민, 2컷=계기, 3컷=변화, 4컷=만족. 컷이 더 많으면 같은 단계 안에서 장면을 늘려라.
+- 각 단계의 대사(speech)는 위 대사를 그대로 쓰거나 같은 뜻으로 짧게 다듬어라. 후기에 없는 효능·수치·사건·기간을 새로 만들지 마라.
+- 1컷 훅 카피: "{_rt.get('hook', '')}"
+"""
+
     # 제품 정보 주입 (idea_brief product_info + product_info_web)
     if product_info:
         prompt += f"\n\n제품 상세 정보:\n{product_info}\n위 정보를 대본에 자연스럽게 반영하라."
@@ -214,7 +233,12 @@ async def generate_script(
                     if isinstance(idx, int) and 0 <= idx < len(_all_vps):
                         _selected_vps.append(_all_vps[idx])
             _expected_explain_count = len(_selected_vps)
-            system += get_ad_script_addon(target_cuts, series=(purpose == "brand_series"), visual_points=_selected_vps)
+            _structure_override = None
+            if _review_outline and target_cuts and isinstance(target_cuts, int):
+                from app.script.prompt_fragments import build_review_structure
+                _structure_override = build_review_structure(target_cuts)
+            system += get_ad_script_addon(target_cuts, series=(purpose == "brand_series"), visual_points=_selected_vps,
+                                          structure_override=_structure_override)
         else:
             system += STANDALONE_SCRIPT_INSTRUCTION_ADDON
 

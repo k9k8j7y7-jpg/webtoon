@@ -80,6 +80,7 @@ export default function MarketingReportPage() {
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(null);
+  const [startingToon, setStartingToon] = useState(null);
   const [rerunOpen, setRerunOpen] = useState(false);   // 다시 분석 확인
   const [addOpen, setAddOpen] = useState(false);       // 후기 추가하고 다시 분석
   const [addText, setAddText] = useState('');
@@ -116,6 +117,19 @@ export default function MarketingReportPage() {
     } catch (err) {
       setMsg(err.response?.data?.detail || '작품을 만들지 못했어요');
       setStarting(null);
+    }
+  };
+
+  const startToon = async (index) => {
+    setStartingToon(index);
+    setMsg('');
+    try {
+      const { data } = await api.post(`/marketing/reports/${reportId}/review-toons/${index}/start`);
+      navigate(`/projects/${data.project_id}/episodes/${data.episode_id}/workflow`);
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setMsg(typeof detail === 'string' ? detail : '작품을 만들지 못했어요');
+      setStartingToon(null);
     }
   };
 
@@ -262,8 +276,9 @@ export default function MarketingReportPage() {
                   <div key={i} className="glass-card p-4 space-y-2" data-testid="mk-review-card">
                     <p className="text-xs text-gray-500 dark:text-gray-400 break-words">“{t.review_quote}”</p>
                     <p className="font-bold text-ink-black dark:text-white break-keep">{t.headline}</p>
-                    <button type="button" disabled className="w-full py-2 rounded-xl bg-gray-100 dark:bg-zinc-800 text-xs font-bold text-gray-400 dark:text-gray-500">
-                      인스타툰으로 만들기 · 곧 열려요
+                    <button type="button" onClick={() => startToon(i)} disabled={startingToon !== null || starting !== null} data-testid="mk-review-start"
+                      className="w-full py-2.5 rounded-xl bg-comic-orange text-white text-sm font-bold disabled:opacity-60 flex items-center justify-center gap-1">
+                      {startingToon === i ? <><Loader2 size={14} className="animate-spin" /> 4컷으로 바꾸는 중 · 10~20초</> : <><Sparkles size={14} /> 인스타툰으로 만들기 · 무료</>}
                     </button>
                   </div>
                 ))}

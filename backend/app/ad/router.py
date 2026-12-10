@@ -32,19 +32,20 @@ def _today_kst() -> date:
     return datetime.now(_KST).date()
 
 
-def _remaining_today(db: Session, user_id: int) -> int:
-    """오늘(KST) 남은 ref_brief 횟수."""
+def _remaining_today(db: Session, user_id: int, purpose: str = "ref_brief") -> int:
+    """오늘(KST) 남은 무료 횟수 (purpose별 api_calls ok 건수 기준)."""
     row = db.execute(
         text(
             "SELECT COUNT(*) FROM api_calls "
             "WHERE user_id = :uid "
-            "  AND purpose = 'ref_brief' "
+            "  AND purpose = :purpose "
             "  AND status = 'ok' "
             "  AND created_at >= :start "
             "  AND created_at < :end"
         ),
         {
             "uid": user_id,
+            "purpose": purpose,
             "start": f"{_today_kst()} 00:00:00",
             "end": f"{_today_kst() + timedelta(days=1)} 00:00:00",
         },
@@ -158,4 +159,136 @@ async def analyze_ref_brief(
         **result,
         "attached": attached,
         "remaining_today": remaining_after,
+    }
+
+
+# ── 손님 후기로 시작하기 (지시서-마케팅리포트 3) ──
+
+REVIEW_TOON_PURPOSE = "review_toon"
+REVIEW_TOON_LIMIT_MSG = "오늘은 5번까지 만들 수 있어요. 내일 다시 해 보세요"
+
+
+async def generate_review_toon(user_id: int, *, review_text: str = "", image: tuple[bytes, str] | None = None,
+                               product_name: str = "") -> tuple[dict, str]:
+    """후기 1개(텍스트 또는 캡처) → 정리된 4컷 dict와 저장용 후기 원문(마스킹). 구조 불량이면 1회 재시도.
+
+    호출 측에서 일 5회 가드를 먼저 확인할 것. 실패 시 예외.
+    """
+    from app.adapters.anthropic_vision import call_claude_json
+    from app.marketing.service import mask_personal
+    from app.prompts import review_toon as rt
+
+    masked = mask_personal(" ".join((review_text or "").split()))[: rt.MAX_REVIEW_CHARS]
+    user_prompt = rt.build_user_prompt(masked, product_name.strip()[:100], from_image=image is not None)
+    last = None
+    for attempt in range(2):
+        raw = await call_claude_json(
+            rt.SYSTEM_PROMPT, user_prompt, purpose=REVIEW_TOON_PURPOSE, user_id=user_id,
+            images=[image] if image else None, max_tokens=1500, timeout=60,
+        )
+        problem = rt.validate_shape(raw)
+        if problem is None:
+            t = rt.normalize(raw)
+            src = masked or mask_personal(t.get("review_text") or "")
+            if image is not None and not src:
+                raise ValueError("캡처에서 후기를 읽지 못했어요")
+            return t, src
+        last = ValueError(f"review_toon shape: {problem}")
+        logger.warning("review_toon attempt %d bad shape: %s", attempt + 1, problem)
+    raise last
+
+
+def _require_marketing(user: User):
+    from app.marketing.router import _require_feature
+    _require_feature(user)
+
+
+@router.get("/review-toon/remaining")
+def review_toon_remaining(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    _require_marketing(current_user)
+    return {"remaining_today": _remaining_today(db, current_user.id, REVIEW_TOON_PURPOSE)}
+
+
+@router.post("/review-toon")
+async def review_toon(
+    review_text: str = Form(""),
+    review_image: UploadFile | None = File(None),
+    episode_id: int | None = Form(None),
+    product_name: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """손님 후기 1개 → 인스타툰 4컷 프리필. 무료, 하루 5회.
+
+    episode_id가 있으면 그 작품(인스타툰) idea_brief에 origin=review·review_toon·scene_outline·고정 note 저장.
+    """
+    _require_marketing(current_user)
+    if _remaining_today(db, current_user.id, REVIEW_TOON_PURPOSE) <= 0:
+        raise HTTPException(status_code=429, detail=REVIEW_TOON_LIMIT_MSG)
+
+    has_image = review_image is not None and bool(review_image.filename or "")
+    review_text = (review_text or "").strip()
+    if not has_image and len(review_text) < 10:
+        raise HTTPException(status_code=400, detail="후기를 한 문장 이상 붙여 넣어 주세요")
+
+    episode = None
+    if episode_id is not None:
+        episode = _get_episode(db, episode_id, current_user.id)
+        if (episode.gate_status or {}).get("purpose") != "instatoon_ad":
+            raise HTTPException(status_code=400, detail="인스타툰에서만 쓸 수 있어요")
+
+    image = None
+    if has_image:
+        raw = await review_image.read()
+        if len(raw) > _MAX_IMAGE_BYTES:
+            raise HTTPException(status_code=400, detail="이미지는 8MB 이하만 가능해요")
+        from app.image_util import validate_and_process
+        try:
+            processed, mime = validate_and_process(raw, original_content_type=review_image.content_type or "",
+                                                   original_filename=review_image.filename or "")
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if mime not in _ALLOWED_MIMES:
+            raise HTTPException(status_code=400, detail="jpg, png, webp만 지원해요")
+        image = (processed, mime)
+
+    set_api_user(current_user.id)
+    if episode_id is not None:
+        set_api_episode(episode_id)
+    try:
+        t, src = await generate_review_toon(current_user.id, review_text=review_text, image=image,
+                                            product_name=product_name)
+    except Exception as e:
+        logger.error("review_toon failed user=%d: %s", current_user.id, e)
+        raise HTTPException(status_code=422, detail="후기를 웹툰으로 바꾸지 못했어요. 다시 해 보세요")
+
+    try:
+        logger.info("review_toon raw user=%d: %s", current_user.id, _json.dumps(t, ensure_ascii=False)[:2000])
+    except Exception:
+        pass
+
+    from app.prompts import review_toon as rt
+    prefill = rt.build_prefill(t, src, source="image" if image else "text")
+    if episode is not None:
+        db.refresh(episode)
+        gs = _json.loads(_json.dumps(episode.gate_status or {}))
+        ib = dict(gs.get("idea_brief") or {})
+        ib["origin"] = "review"
+        ib["scene_outline"] = prefill["scene_outline"]
+        ib["review_toon"] = prefill["review_toon"]
+        cp = dict(ib.get("copy") or {}) if isinstance(ib.get("copy"), dict) else {}
+        cp["extra_lines"] = rt.merge_note_line(cp.get("extra_lines"))
+        ib["copy"] = cp
+        gs["idea_brief"] = ib
+        gs.setdefault("target_cuts", 4)
+        episode.gate_status = gs
+        db.commit()
+
+    return {
+        **t,
+        "review_text": src,
+        "prefill": {k: prefill[k] for k in ("ad_purpose", "key_message", "mood")},
+        "ref_structure": prefill["review_toon"]["ref_structure"],
+        "saved": episode is not None,
+        "remaining_today": _remaining_today(db, current_user.id, REVIEW_TOON_PURPOSE),
     }

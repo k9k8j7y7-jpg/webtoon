@@ -103,6 +103,10 @@ def _extract_public_brief(gate_status: dict) -> dict | None:
     if lines:
         brief["extra_lines"] = lines
 
+    # 손님 후기 웹툰 — 출처 표시만(후기 원문은 비공개)
+    if ib.get("origin") == "review":
+        brief["from_review"] = True
+
     # (175) 장면 — 선택된 장면 아이디어 문장
     scenes = ib.get("scene_ideas") or []
     ssel = ib.get("scene_selected", 0)

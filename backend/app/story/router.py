@@ -161,6 +161,12 @@ async def update_idea_brief_selection(
         existing_copy = ib.get("copy", {}) if isinstance(ib.get("copy"), dict) else {}
         existing_copy["extra_lines"] = body["copy"].get("extra_lines", [])
         ib["copy"] = existing_copy
+    # 손님 후기 웹툰: "실제 고객 후기를 바탕으로 재구성했어요" note 고정 (삭제·수정 불가)
+    if ib.get("origin") == "review":
+        from app.prompts.review_toon import merge_note_line
+        _cp = dict(ib.get("copy") or {}) if isinstance(ib.get("copy"), dict) else {}
+        _cp["extra_lines"] = merge_note_line(_cp.get("extra_lines"))
+        ib["copy"] = _cp
     # 제품 팔레트 (analyze 결과에서 프론트가 전달)
     if "product_palette" in body:
         ib["product_palette"] = body["product_palette"]
