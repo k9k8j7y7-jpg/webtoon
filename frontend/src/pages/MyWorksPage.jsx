@@ -2,8 +2,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import api from '../api/client';
+import { useAuth } from '../contexts/AuthContext';
 import resolveUrl from '../utils/resolveUrl';
-import { Sparkles, Image, Smartphone, BookOpen, Clock, FolderOpen, X, ChevronRight, MoreVertical, Trash2 } from 'lucide-react';
+import { Sparkles, Image, Smartphone, BookOpen, Clock, FolderOpen, X, ChevronRight, MoreVertical, Trash2, BarChart3 } from 'lucide-react';
 
 /* ── 상수 ── */
 const FILTER_CHIPS = [
@@ -36,6 +37,7 @@ const todayLabel = () => {
 export default function MyWorksPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [works, setWorks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -128,6 +130,25 @@ export default function MyWorksPage() {
           <p className="text-[11px] leading-snug text-gray-500 dark:text-gray-400 mt-0.5 break-keep">제품 상세 이미지 한 번에</p>
         </button>
       </div>
+
+      {/* ── 1-1. 내 마케팅 배너 (기능 플래그) ── */}
+      {user?.features?.marketing && (
+        <button
+          type="button"
+          onClick={() => navigate('/marketing')}
+          data-testid="marketing-banner"
+          className="w-full mb-3 p-4 rounded-2xl bg-gradient-to-r from-comic-orange/10 to-amber-400/10 dark:from-comic-orange/20 dark:to-amber-400/15 border border-comic-orange/30 hover:scale-[1.01] transition-transform text-left flex items-center gap-4"
+        >
+          <div className="w-10 h-10 rounded-full bg-comic-orange flex items-center justify-center shrink-0">
+            <BarChart3 size={18} className="text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-bold text-ink-black dark:text-white text-sm">내 마케팅</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 break-keep">손님이 왜 사는지 분석하고, 뭘 만들지 제시해드려요</p>
+          </div>
+          <ChevronRight size={18} className="text-gray-400 dark:text-gray-500 shrink-0" />
+        </button>
+      )}
 
       {/* ── 2. 빠른 한 컷 배너 ── */}
       <button

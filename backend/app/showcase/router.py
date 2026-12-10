@@ -449,9 +449,19 @@ def get_how_made(
     if not project or project.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Episode not found")
     gs = episode.gate_status or {}
+    brief = _extract_public_brief(gs)
+    # (마케팅 리포트) 소유자 화면에만 "마케팅 리포트: 이름 · 제시 N" — 공개 뷰어 응답엔 없음
+    mk = ((gs.get("idea_brief") or {}).get("marketing") or {})
+    if isinstance(mk, dict) and mk.get("report_id"):
+        brief = dict(brief or {})
+        brief["marketing_from"] = {
+            "report_id": mk.get("report_id"),
+            "report_name": mk.get("report_name", ""),
+            "strategy_index": mk.get("strategy_index"),
+        }
     return {
         "purpose": gs.get("purpose", "story"),
-        "brief": _extract_public_brief(gs),
+        "brief": brief,
         "how": _extract_public_how(gs, db, episode.id),
     }
 

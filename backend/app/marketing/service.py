@@ -216,9 +216,11 @@ def linked_episodes(db, user_id: int, report_id: int) -> list[dict]:
         ),
         {"u": user_id, "r": str(report_id)},
     ).fetchall()
+    from app.social.service import first_cut_image
     return [{"episode_id": r[0], "project_id": r[1], "title": r[2],
              "strategy_index": int(r[3]) if r[3] is not None else None,
-             "completed": r[4] == "approved"} for r in rows]
+             "completed": r[4] == "approved",
+             "thumbnail_url": first_cut_image(db, r[0])} for r in rows]
 
 
 def dumps(o) -> str:

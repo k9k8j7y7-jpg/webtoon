@@ -3,8 +3,10 @@
  * purpose = onecut_ad | instatoon_ad | brand_series 일 때 Gate1 에서 렌더.
  */
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/client';
-import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2, BarChart3 } from 'lucide-react';
 import { AD_PURPOSES, AD_MOODS, styleKo } from '../../utils/adBriefLabels';
 
 // ref_brief API 응답 → 폼 state 매핑
@@ -102,6 +104,17 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
   const [refRemaining, setRefRemaining] = useState(null);  // 오늘 남은 횟수
   const [refPanelOpen, setRefPanelOpen] = useState(true);
   const [refCopyToggle, setRefCopyToggle] = useState(true); // "이 카피 구조로" 토글
+
+  // ── 마케팅 리포트 프리필 (idea_brief.marketing) ──
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const mk = gateStatus?.idea_brief?.marketing || null;
+  const [mkCopyToggle, setMkCopyToggle] = useState(true); // 카피 구조 토글 기본 ON (참고 광고와 동일)
+  const [hasReports, setHasReports] = useState(false);
+  useEffect(() => {
+    if (mk || !user?.features?.marketing) return;
+    api.get('/marketing/reports').then(({ data }) => setHasReports((data.reports || []).some(r => r.status === 'done'))).catch(() => {});
+  }, [mk, user]);
 
   // ref_brief → extra_lines 프리필 힌트
   const [refExtraHint, setRefExtraHint] = useState('');
@@ -235,6 +248,9 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
           copy_design: refResult.copy_design,
           aspect: refResult.aspect,
         };
+      } else if (mk?.ref_structure && mkCopyToggle) {
+        // 마케팅 리포트 제시의 헤드·서브 = 참고 카피 구조 (ref_brief 경로와 같은 extras.ref_structure)
+        extras.ref_structure = mk.ref_structure;
       }
       const { data } = await api.post(`/projects/${projectId}/episodes/${episodeId}/ad-brief`, {
         ad_purpose: adPurpose,
@@ -329,6 +345,41 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
 
   return (
     <div className="space-y-4">
+      {/* ── 마케팅 리포트에서 가져옴 ── */}
+      {mk && (
+        <div className="glass-card p-4 space-y-2.5 border-comic-orange/40" data-testid="mk-prefill-card">
+          <div className="flex flex-wrap items-center gap-2">
+            <BarChart3 size={16} className="text-comic-orange" />
+            <span className="text-sm font-bold text-ink-black dark:text-white">마케팅 리포트에서 가져왔어요</span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-comic-orange/15 text-comic-orange" data-testid="mk-prefill-badge">
+              제시 {(mk.strategy_index ?? 0) + 1} · {({ onecut_ad: '한 컷', instatoon_ad: '인스타툰', brand_series: '연재툰' })[purpose] || '광고'}
+            </span>
+            <button type="button" onClick={() => navigate(`/marketing/${mk.report_id}`)} className="ml-auto text-[11px] font-bold text-gray-400 hover:text-comic-orange">리포트 보기</button>
+          </div>
+          {(mk.channel || mk.tip) && (
+            <div className="flex flex-wrap gap-1.5">
+              {mk.channel && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-300">{mk.channel}</span>}
+              {mk.tip && <span className="px-2 py-0.5 rounded-full text-[11px] bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 break-keep">팁 · {mk.tip}</span>}
+            </div>
+          )}
+          {mk.ref_structure?.copy_candidates?.[0]?.head && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-gray-500 dark:text-gray-400">참고 카피 구조</span>
+                <label className="flex items-center gap-1 text-[10px] text-gray-400">
+                  <input type="checkbox" checked={mkCopyToggle} onChange={e => setMkCopyToggle(e.target.checked)} className="w-3 h-3 accent-amber-500" data-testid="mk-copy-toggle" />
+                  이 카피 구조로
+                </label>
+              </div>
+              <div className="px-3 py-1.5 bg-gray-50 dark:bg-zinc-800 rounded-lg text-xs">
+                <span className="font-bold text-ink-black dark:text-white">{mk.ref_structure.copy_candidates[0].head}</span>
+                {mk.ref_structure.copy_candidates[0].sub && <span className="text-gray-500 dark:text-gray-400"> / {mk.ref_structure.copy_candidates[0].sub}</span>}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── 참고 광고로 시작하기 ── */}
       <div className="glass-card p-4 space-y-3">
         {!refResult ? (
@@ -357,6 +408,12 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
                     onChange={handleRefUpload} disabled={refRemaining === 0} />
                 </label>
                 <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center">참고 광고의 브랜드명·로고·문구는 빼고 구도와 분위기만 가져와요</p>
+                {!mk && hasReports && (
+                  <button type="button" onClick={() => navigate('/marketing')} data-testid="mk-import-link"
+                    className="block mx-auto text-[11px] font-bold text-comic-orange hover:underline">
+                    내 마케팅 리포트에서 가져오기 →
+                  </button>
+                )}
               </>
             )}
             {refError && <p className="text-xs text-red-500 dark:text-red-400 font-bold text-center">{refError}</p>}

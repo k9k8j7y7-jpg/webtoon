@@ -134,6 +134,9 @@ export default function HowMadeCard({ brief, how, variant = 'workflow', collapsi
             <Row t={t} label="보여줄 특징" value={deviceOn ? points.join(', ') : null} />
             <Row t={t} label="컷 수" value={b.target_cuts ? `${b.target_cuts}컷` : null} />
             <Row t={t} label="이번 화 소재" value={b.episode_topic} />
+            {variant !== 'viewer' && b.marketing_from && (
+              <Row t={t} label="마케팅 리포트" value={`${b.marketing_from.report_name || '리포트'} · 제시 ${(b.marketing_from.strategy_index ?? 0) + 1}`} />
+            )}
           </div>
 
           {/* 어떻게 그렸나 */}

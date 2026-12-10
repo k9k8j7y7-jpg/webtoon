@@ -30,7 +30,17 @@ def _me_dict(user: User) -> dict:
         "nickname": user.nickname,
         "bio": user.bio,
         "avatar": user.avatar_path,
+        # 기능 플래그 (마케팅 리포트 — 커밋 4에서 정리)
+        "features": {"marketing": _marketing_allowed(user)},
     }
+
+
+def _marketing_allowed(user: User) -> bool:
+    try:
+        from app.marketing.router import _allowed
+        return bool(_allowed(user))
+    except Exception:
+        return False
 
 
 @router.get("/me")

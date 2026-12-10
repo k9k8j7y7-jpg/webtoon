@@ -17,6 +17,9 @@ import PrivacyPage from './pages/PrivacyPage';
 import TermsPage from './pages/TermsPage';
 import FaqPage from './pages/FaqPage';
 import PacketsPage from './pages/PacketsPage';
+import MarketingListPage from './pages/MarketingListPage';
+import MarketingNewPage from './pages/MarketingNewPage';
+import MarketingReportPage from './pages/MarketingReportPage';
 import LandingPage from './pages/LandingPage';
 import ViewerPage from './pages/ViewerPage';
 import AdminPage from './pages/AdminPage';
@@ -87,6 +90,9 @@ function AppRoutes() {
         <Route path="/projects/:projectId/episodes/:episodeId/workflow" element={<WorkflowPage />} />
         <Route path="/projects/:projectId/series/:seriesId" element={<SeriesPage />} />
         <Route path="/packets" element={<PacketsPage />} />
+        <Route path="/marketing" element={<MarketingListPage />} />
+        <Route path="/marketing/new" element={<MarketingNewPage />} />
+        <Route path="/marketing/:reportId" element={<MarketingReportPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/inquiries" element={<InquiryListPage />} />
         <Route path="/inquiries/new" element={<InquiryNewPage />} />
