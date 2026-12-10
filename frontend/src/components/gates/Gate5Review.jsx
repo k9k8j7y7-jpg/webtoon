@@ -23,6 +23,7 @@ import { GateSkeleton, GateLoadError } from '../GateLoadFallback';
 import { PAGE_FORMATS } from '../../utils/pageFormats';
 import PublishBar from '../PublishBar';
 import InstaShareModal from '../InstaShareModal';
+import InlinePacketConfirm from '../InlinePacketConfirm';
 import { useAuth } from '../../contexts/AuthContext';
 
 // ── 그리드 컷 카드: 이미지 + SVG 말풍선 오버레이 ──
@@ -362,7 +363,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
       }
@@ -388,7 +389,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
       }
@@ -572,6 +573,12 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
   };
 
   // (180) 장면 설명 프리셋 칩 — 누르면 문장을 끝에 추가, 다시 누르면 제거(중복 없음)
+  // (192) 연결된 캐릭터 중 사람이 아닌(동물·마스코트·사진 비인간) 캐릭터가 있으면 칩 문장의 "인물" → "캐릭터"
+  const editNonHuman = (storyboardEdit?.form?.characterIds || []).some(id => characters.find(x => x.ref_key === id)?.is_animal);
+  const scenePresets = editNonHuman
+    ? SCENE_PRESETS.map(p => ({ ...p, sentence: p.sentence.replaceAll('인물', '캐릭터') }))
+    : SCENE_PRESETS;
+
   const toggleScenePreset = (sentence) => {
     setStoryboardEdit(prev => {
       if (!prev) return prev;
@@ -654,20 +661,21 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
         const regenBody = form.keep_layout && cut.image_url ? { mode: 'reseed', keep_layout: true } : { mode: 'reseed' };
         // 변경 지시: 켜진 칩 문장 + "이렇게 바꿔줘" 요청(반영한 것 + 입력 중인 것) → MUST-APPLY 블록. 없으면 키 없음
         const notes = [
-          ...SCENE_PRESETS.filter(p => (form.action || '').includes(p.sentence)).map(p => p.sentence),
+          ...scenePresets.filter(p => (form.action || '').includes(p.sentence)).map(p => p.sentence),
           ...appliedRequests,
           ...(rewriteRequest.trim() && !appliedRequests.includes(rewriteRequest.trim()) ? [rewriteRequest.trim()] : []),
         ];
         if (notes.length) regenBody.change_notes = notes.join(' ').slice(0, 400);
         // 손 칩 → 이번 다시 그리기에서 캐릭터 포즈에 우선 적용 ("손 안 보이게" = 손 동작 대체, 우선 / "손·팔 자연스럽게" = 포즈 뒤에 추가)
-        const handPreset = SCENE_PRESETS.find(p => p.hand === 'hide' && (form.action || '').includes(p.sentence))
-          || SCENE_PRESETS.find(p => p.hand === 'natural' && (form.action || '').includes(p.sentence));
+        const handPreset = scenePresets.find(p => p.hand === 'hide' && (form.action || '').includes(p.sentence))
+          || scenePresets.find(p => p.hand === 'natural' && (form.action || '').includes(p.sentence));
         if (handPreset) regenBody.hand_pose = { mode: handPreset.hand, text: handPreset.sentence };
         const { data } = await api.post(`/cuts/${cut.cut_id}/regenerate`, regenBody);
         setStoryboardEdit(null);
         setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 1 } });
         await pollJob(data.job_id, setJob);
         setJob(null);
+        window.dispatchEvent(new Event('packets:refresh')); // (195) 다시 그리기 차감 → 헤더 즉시 갱신
       } else {
         setStoryboardEdit(null);
       }
@@ -678,7 +686,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       if (await recoverLostJob(err)) { setStoryboardEdit(null); return; }
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
       }
@@ -1904,7 +1912,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
               </div>
               {/* (180) 프리셋 칩 */}
               <div className="flex flex-wrap gap-1.5 mb-2" data-testid="scene-presets">
-                {SCENE_PRESETS.map(p => {
+                {scenePresets.map(p => {
                   const on = (storyboardEdit.form.action || '').includes(p.sentence);
                   return (
                     <button
@@ -1985,27 +1993,16 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
 
             {/* 버튼 — (182) 패킷 차감은 인라인 확인 단계 */}
             {regenConfirm ? (
-              <div className="mt-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/60" data-testid="regen-confirm">
-                <p className="text-sm font-bold text-amber-800 dark:text-amber-300 mb-2">
-                  {gateStatus?.purpose === 'detail_page' ? 2 : 1}패킷을 사용해서 다시 그려요. 계속할까요?
-                </p>
-                <div className="flex justify-end gap-2">
-                  <button
-                    onClick={() => setRegenConfirm(false)}
-                    disabled={savingStoryboard}
-                    className="px-4 py-2 text-sm font-bold text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-full disabled:opacity-50"
-                  >
-                    아니요
-                  </button>
-                  <button
-                    onClick={() => saveStoryboard(true)}
-                    disabled={savingStoryboard || !!job}
-                    className="flex items-center gap-1 px-4 py-2 bg-amber-500 text-white rounded-full text-sm font-bold hover:bg-amber-600 transition-all shadow-sm disabled:opacity-50"
-                  >
-                    <RefreshCw size={14} /> {savingStoryboard ? '처리 중...' : '네, 다시 그리기'}
-                  </button>
-                </div>
-              </div>
+              <InlinePacketConfirm
+                testId="regen-confirm"
+                message={`${gateStatus?.purpose === 'detail_page' ? 2 : 1}패킷을 사용해서 다시 그려요. 계속할까요?`}
+                confirmLabel="네, 다시 그리기"
+                confirmIcon={<RefreshCw size={14} />}
+                onCancel={() => setRegenConfirm(false)}
+                onConfirm={() => saveStoryboard(true)}
+                busy={savingStoryboard}
+                disabled={!!job}
+              />
             ) : (
             <div className="flex justify-end gap-2 mt-2">
               <button

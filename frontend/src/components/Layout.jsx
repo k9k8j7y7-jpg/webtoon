@@ -65,10 +65,10 @@ export default function Layout() {
         </div>
       )}
       {packetShortage && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] w-[90vw] max-w-md bg-red-600 text-white px-5 py-3 rounded-2xl shadow-lg flex items-center gap-3">
+        <div data-testid="packet-shortage-toast" className="fixed top-4 left-1/2 -translate-x-1/2 z-[80] w-[90vw] max-w-md bg-red-600 text-white px-5 py-3 rounded-2xl shadow-lg flex items-center gap-3">
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold">{packetShortage.message}</p>
-            <p className="text-xs opacity-80 mt-0.5">보유 {packetShortage.balance}패킷 / 필요 {packetShortage.needed}패킷</p>
+            {/* (197) 402 안내 단일 — 모달(z-70) 위에 보이도록 z-80 */}
+            <p className="text-sm font-bold break-keep">패킷이 부족해요 · 보유 {packetShortage.balance} / 필요 {packetShortage.needed}</p>
           </div>
           <button
             onClick={() => {
@@ -154,7 +154,7 @@ export default function Layout() {
             {/* PC: 프로필(→ 내 작가 페이지, 설정은 [프로필 편집]·☰) + 로그아웃 */}
             <Link to={profilePath} className="hidden sm:flex items-center gap-1 text-sm font-bold text-gray-600 dark:text-gray-300 whitespace-nowrap hover:text-comic-orange no-underline" title={user?.nickname ? '내 작가 페이지' : '설정 (닉네임 없음)'}>
               <UserCircle size={16} className="text-gray-400 shrink-0" />
-              <span className="hidden md:inline">{user?.nickname || user?.display_name || user?.email}</span>
+              <span className="hidden md:inline">{user?.nickname || '새 작가'}</span>
             </Link>
             <button onClick={handleLogout} className="hidden sm:block p-1.5 text-gray-400 hover:text-comic-orange rounded transition-colors shrink-0" title="로그아웃">
               <LogOut size={18} />

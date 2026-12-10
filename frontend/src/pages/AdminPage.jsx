@@ -408,10 +408,10 @@ function PacketsTab() {
   };
 
   const handleExpirePending = async () => {
-    if (!confirm(`오늘 이전 pending 주문 ${pendingCount}건을 만료 처리합니다.`)) return;
+    if (!confirm(`30분 지난 pending 주문을 취소(cancelled) 처리합니다. (대기 전체 ${pendingCount}건)`)) return;
     try {
       const { data } = await api.post('/admin/orders/expire-pending');
-      alert(`${data.expired_count}건 만료 처리됨`);
+      alert(`${data.expired_count}건 취소 처리됨`);
       fetchOrders();
     } catch (err) {
       alert('실패: ' + (err.response?.data?.detail || err.message));
@@ -534,7 +534,7 @@ function PacketsTab() {
             {pendingCount > 0 && (
               <button onClick={handleExpirePending}
                 className="px-4 py-2 bg-red-600/20 hover:bg-red-600/30 text-red-400 rounded-lg text-sm border border-red-500/30 transition-colors">
-                오래된 pending 만료 ({pendingCount}건)
+                30분 지난 pending 취소 ({pendingCount}건)
               </button>
             )}
           </div>

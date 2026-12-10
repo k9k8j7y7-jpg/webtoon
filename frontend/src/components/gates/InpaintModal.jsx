@@ -85,7 +85,7 @@ export default function InpaintModal({ cut, toSrc, onClose, onDone }) {
       window.dispatchEvent(new Event('packets:refresh'));
     } catch (err) {
       const d = err.response?.data?.detail;
-      if (err.response?.status === 402 && d?.message) setError(`${d.message} (잔량 ${d.balance}, 필요 ${d.needed})`);
+      if (err.response?.status === 402 && d?.message) { /* (197) 상단 토스트 하나로 */ }
       else if (typeof d === 'string') setError(d);
       else setError('부분 수정에 실패했어요 · 패킷은 차감되지 않았어요');
     } finally {

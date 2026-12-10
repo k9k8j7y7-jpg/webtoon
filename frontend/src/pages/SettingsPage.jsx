@@ -122,7 +122,7 @@ export default function SettingsPage() {
       <section className="glass-card p-4 sm:p-6">
         <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 mb-2">로그인 계정</h2>
         <p className="text-sm text-gray-500 dark:text-gray-400 break-all">
-          {user?.provider} · {user?.email || user?.display_name}
+          {user?.provider} · {user?.email || (user?.display_name && !user.display_name.includes('*') ? user.display_name : '이메일 정보 없음')}
         </p>
         <p className="mt-1 text-[11px] text-gray-400">로그인 계정 이름·이메일은 다른 사람에게 보이지 않아요.</p>
       </section>

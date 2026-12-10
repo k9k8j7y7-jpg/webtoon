@@ -25,6 +25,8 @@ const PRODUCT_DESC = {
   packet_300: { desc: '한 컷 광고 300장 · 인스타툰 4컷 75편', label: '대용량' },
 };
 
+const RETURN_TO_KEY = 'packets_return_to';
+
 export default function PacketsPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,20 @@ export default function PacketsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const confirmedRef = useRef(false);
+  // (198) 작품에서 넘어왔으면 돌아갈 곳 — 토스 콜백(성공·실패·취소)으로 쿼리가 사라져도 sessionStorage로 유지
+  const [returnTo] = useState(() => {
+    const isTossCallback = searchParams.get('paymentKey') || searchParams.get('code');
+    const v = searchParams.get('returnTo') || (isTossCallback ? sessionStorage.getItem(RETURN_TO_KEY) : '') || '';
+    return v.startsWith('/') && !v.startsWith('//') ? v : '';
+  });
+  useEffect(() => {
+    if (returnTo) sessionStorage.setItem(RETURN_TO_KEY, returnTo);
+    else sessionStorage.removeItem(RETURN_TO_KEY);
+  }, [returnTo]);
+  const goBackToWork = () => {
+    sessionStorage.removeItem(RETURN_TO_KEY);
+    navigate(returnTo, { replace: true });
+  };
   const widgetsRef = useRef(null);
   const paymentMethodRef = useRef(null);
   const agreementRef = useRef(null);
@@ -102,9 +118,8 @@ export default function PacketsPage() {
         amount,
       });
       if (res.status === 'paid' || res.status === 'already_paid') {
-        const returnTo = searchParams.get('returnTo');
         if (returnTo && res.status === 'paid') {
-          navigate(returnTo, { replace: true });
+          goBackToWork();
           return;
         }
         setPayResult({
@@ -231,13 +246,22 @@ export default function PacketsPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* 패킷 부족 안내 (다른 화면에서 넘어왔을 때) */}
-      {searchParams.get('needed') && (
-        <div className="rounded-2xl p-4 flex items-center gap-3 border-2 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
+      {/* 패킷 부족 안내 (다른 화면에서 넘어왔을 때) + (198) 작품으로 돌아가기 */}
+      {(searchParams.get('needed') || returnTo) && (
+        <div data-testid="packets-return-band" className="rounded-2xl p-4 flex items-center gap-3 border-2 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800">
           <Package size={22} className="text-red-500 shrink-0" />
-          <span className="text-sm font-bold text-red-700 dark:text-red-300">
-            {searchParams.get('needed')}패킷 더 필요해요
+          <span className="flex-1 min-w-0 text-sm font-bold text-red-700 dark:text-red-300 break-keep">
+            {searchParams.get('needed') ? `${searchParams.get('needed')}패킷 더 필요해요` : '충전하고 작품으로 돌아갈 수 있어요'}
           </span>
+          {returnTo && (
+            <button
+              type="button"
+              onClick={goBackToWork}
+              className="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold bg-white dark:bg-night-bg text-red-600 dark:text-red-300 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/40 whitespace-nowrap"
+            >
+              작품으로 돌아가기
+            </button>
+          )}
         </div>
       )}
       {/* 결제 결과 배너 */}

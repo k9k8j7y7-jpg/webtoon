@@ -27,7 +27,7 @@ export default function AuthorLink({ author, size = 20, className = '' }) {
   const inner = (
     <>
       <Avatar src={author?.avatar} size={size} />
-      <span className="truncate">{nickname || '작가'}</span>
+      <span className="truncate">{nickname || '새 작가'}</span>
     </>
   );
   if (!nickname) {

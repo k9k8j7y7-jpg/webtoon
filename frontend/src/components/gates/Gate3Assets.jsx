@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api, { pollJob } from '../../api/client';
 import JobProgress from '../JobProgress';
+import InlinePacketConfirm from '../InlinePacketConfirm';
 import ErrorBoundary from '../ErrorBoundary';
 import useGateLoad from '../../hooks/useGateLoad';
 import { GateSkeleton, GateLoadError } from '../GateLoadFallback';
@@ -179,7 +180,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     } catch (err) {
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -351,6 +352,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
   }, [isAdPurpose, styles?.preset_key, initialLoading]);
 
   const [skippedInfo, setSkippedInfo] = useState(null);
+  const [charGenConfirm, setCharGenConfirm] = useState(null); // (196) { n, at } 인라인 확인
   // 대본(기획) 등장인물 — 시트 생성 대상·실사 추가 선택지
   const [scriptChars, setScriptChars] = useState([]);
   const [showRealPicker, setShowRealPicker] = useState(false);
@@ -360,7 +362,8 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
   );
   const photoRealCount = characters.filter((c) => c.is_photo_real).length;
 
-  const generateCharacters = async () => {
+  // (196) 자동 생성: window.confirm 대신 누른 버튼 아래 인라인 확인. at = 어느 버튼 아래에 띄울지
+  const generateCharacters = (at) => {
     const targets = scriptChars.filter((sc) => !photoRealKeys.has(sc.ref_key) && !linkedKeys.has(sc.ref_key));
     const n = targets.length;
     if (n === 0) {
@@ -370,7 +373,22 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setTimeout(() => setToast(''), 4000);
       return;
     }
-    if (!window.confirm(`대본 등장인물 ${n}명의 캐릭터 시트를 만듭니다 (${n}×2패킷). 진행할까요?`)) return;
+    setCharGenConfirm({ n, at });
+  };
+  const renderCharGenConfirm = (at) => (charGenConfirm?.at === at ? (
+    <InlinePacketConfirm
+      testId="chargen-confirm"
+      className=""
+      message={`${charGenConfirm.n}명 × 2패킷을 사용해요. 계속할까요?`}
+      confirmLabel="네, 만들기"
+      confirmIcon={<Sparkles size={14} />}
+      onCancel={() => setCharGenConfirm(null)}
+      onConfirm={() => { setCharGenConfirm(null); runGenerateCharacters(); }}
+      disabled={!!job}
+    />
+  ) : null);
+
+  const runGenerateCharacters = async () => {
     setPhase('characters');
     setError('');
     setSkippedInfo(null);
@@ -392,7 +410,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -415,7 +433,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -551,7 +569,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     } catch (err) {
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setCharPhotoError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setCharPhotoError(typeof detail === 'string' ? detail : detail?.message || err.message);
       }
@@ -643,7 +661,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -759,7 +777,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setLocError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -798,7 +816,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setJob(null);
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setLocError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -820,7 +838,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     } catch (err) {
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setLocError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -840,7 +858,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     } catch (err) {
       const detail = err.response?.data?.detail;
       if (err.response?.status === 402 && detail?.message) {
-        setLocError(`${detail.message} (잔량 ${detail.balance}, 필요 ${detail.needed})`);
+        // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
         setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
@@ -1541,11 +1559,12 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                   ><Camera size={12} /> 사진·이미지로 캐릭터 만들기</button>
                 ) : (
                   <button
-                    onClick={generateCharacters}
+                    onClick={() => generateCharacters('card')}
                     disabled={!!job || !hasStyle}
                     className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-cyan-500 rounded-full hover:bg-cyan-600 disabled:opacity-50 transition-colors"
                   ><Sparkles size={12} /> 자동 생성</button>
                 )}
+                {renderCharGenConfirm('card')}
               </div>
             );
           })()}
@@ -1562,10 +1581,11 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                 className="flex items-center justify-center gap-1.5 w-full h-12 px-4 bg-purple-600 text-white rounded-full text-xs font-bold hover:bg-purple-700 hover:-translate-y-0.5 transition-all shadow-sm disabled:opacity-50">
                 <Link size={12} /> 저장된 캐릭터에서 고르기
               </button>
-              <button onClick={generateCharacters} disabled={!!job || !hasStyle}
+              <button onClick={() => generateCharacters('series')} disabled={!!job || !hasStyle}
                 className="flex items-center justify-center gap-1.5 w-full h-12 px-4 text-xs font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-700 hover:bg-purple-100 dark:hover:bg-purple-900/40 rounded-full transition-colors disabled:opacity-50">
                 {hasCharacters ? <><RefreshCw size={12} /> 재생성 (1인 2패킷)</> : '새로 만들기 (1인 2패킷)'}
               </button>
+              {renderCharGenConfirm('series')}
               {characters.length === 1 && characters.length < 2 && (
                 <button onClick={openPicker} disabled={!!job}
                   className="flex items-center justify-center gap-1.5 w-full h-12 px-4 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-full transition-colors disabled:opacity-50">
@@ -1574,12 +1594,13 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
               )}
             </>) : (<>
             <button
-              onClick={generateCharacters}
+              onClick={() => generateCharacters('main')}
               disabled={!!job || !hasStyle}
               className="flex items-center justify-center gap-1.5 w-full h-12 px-4 bg-purple-600 text-white rounded-full text-xs font-bold hover:bg-purple-700 hover:-translate-y-0.5 transition-all shadow-sm disabled:opacity-50"
             >
               {hasCharacters ? <><RefreshCw size={12} /> 재생성 (1인 2패킷)</> : '등장 캐릭터 자동 생성 (1인 2패킷)'}
             </button>
+            {renderCharGenConfirm('main')}
             <div className="relative">
               <button
                 onClick={() => {
