@@ -81,7 +81,7 @@ async def generate_images(
     _pkt_per_cut = 2 if _purpose == "detail_page" else 1
     require_packets(current_user.id, cuts_count * _pkt_per_cut, db)
 
-    job = create_job(total=cuts_count)
+    job = create_job(total=cuts_count, owner_id=current_user.id)
 
     # Background task는 별도 스레드에서 실행되므로 자체 DB 세션 필요
     async def _generate():
@@ -175,7 +175,7 @@ async def regenerate_cut(
     if body and body.params:
         db.commit()
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _regen():
         bg_db = SessionLocal()
@@ -245,7 +245,7 @@ async def inpaint_cut(
     set_api_episode(cut.episode_id)
     require_packets(current_user.id, 1, db)
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
     uid = current_user.id
 
     async def _inpaint():
@@ -445,7 +445,7 @@ async def copy_report(
     regen_project_id = episode.project_id
     regen_user_id = current_user.id
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _regen():
         bg_db = SessionLocal()

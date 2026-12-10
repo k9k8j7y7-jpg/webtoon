@@ -49,7 +49,7 @@ class QuickRequest(BaseModel):
     product_description: str | None = Field(default=None)
 
 
-from fastapi import Form, Request
+from fastapi import Request
 
 
 async def _parse_quick_request(request: Request) -> tuple["QuickRequest", UploadFile | None]:
@@ -164,7 +164,7 @@ async def create_quick_cut(
             logger.warning("Quick product photo invalid: %s", e)
             product_warning = str(e)
             body.product_photo_url = None
-        except Exception as e:
+        except Exception:
             logger.exception("Quick product photo processing failed")
             product_warning = "제품 사진을 처리하지 못했어요"
             body.product_photo_url = None
@@ -329,7 +329,7 @@ async def create_quick_cut(
     db.commit()
 
     # 10. 백그라운드 이미지 생성
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
     _active_quick[user_id] = job.job_id
 
     ep_id = episode.id

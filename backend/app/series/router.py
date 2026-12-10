@@ -38,8 +38,6 @@ from .schemas import (
     OutlineMergeRequest,
     OutlineSplitRequest,
     OutlineReviseRequest,
-    SeriesResponse,
-    SeriesListItem,
 )
 from .service import (
     generate_bible,
@@ -323,7 +321,7 @@ async def generate_series_bible(
     idea = meta.get("idea", series.title)
     story_options = meta.get("story_options")
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _run():
         from app.database import SessionLocal
@@ -381,7 +379,7 @@ async def regenerate_bible(
     idea = meta.get("idea", series.title)
     story_options = meta.get("story_options")
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _run():
         from app.database import SessionLocal
@@ -541,7 +539,7 @@ async def regenerate_outline(
     bible = series.bible
     total = len(outline)
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _run():
         from app.database import SessionLocal
@@ -669,7 +667,7 @@ async def merge_outline(
     back_ep_id = item_b.get("episode_id")   # 뒤 회차 에피소드 (삭제 대상)
     has_scripts = bool(front_ep_id or back_ep_id)
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _run():
         from app.database import SessionLocal
@@ -842,7 +840,7 @@ async def split_outline_ep(
     if target.get("episode_id"):
         raise HTTPException(status_code=409, detail="대본이 생성된 회차는 분할할 수 없습니다. [수정 후 재생성]으로 내용을 조정하세요.")
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _run():
         from app.database import SessionLocal
@@ -893,7 +891,6 @@ async def split_outline_ep(
 def _ensure_ref_keys(characters: list[dict]) -> list[dict]:
     """바이블 캐릭터에 ref_key가 없으면 이름 기반으로 자동 생성."""
     import re
-    import unicodedata
 
     def _name_to_key(name: str) -> str:
         """한글/영문 이름 → snake_case ref_key."""
@@ -1105,7 +1102,7 @@ async def generate_episode_script(
     db.commit()
 
     # d. Gate 2 대본 생성 job
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     # 시리즈 컨텍스트 조립
     narrator, _ = _resolve_narrator(bible)
@@ -1263,7 +1260,7 @@ async def revise_outline(
     db.commit()
 
     # c. 시리즈 컨텍스트 조립 + 대본 재생성 job
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     narrator, _ = _resolve_narrator(bible)
     prev_item = next((x for x in outline if x["no"] == episode_no - 1), None) if episode_no > 1 else None

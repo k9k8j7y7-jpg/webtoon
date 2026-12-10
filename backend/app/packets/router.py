@@ -34,9 +34,10 @@ def get_my_packet_history(
     """패킷 사용 내역 (최신순)."""
     rows = db.execute(
         text(
-            "SELECT pt.id, pt.delta, pt.reason, pt.ref_log_id, pt.balance_after, pt.created_at, gl.source "
+            "SELECT pt.id, pt.delta, pt.reason, pt.ref_log_id, pt.balance_after, pt.created_at, gl.source, mr.id "
             "FROM packet_transactions pt "
             "LEFT JOIN generation_logs gl ON gl.id = pt.ref_log_id "
+            "LEFT JOIN marketing_reports mr ON mr.packet_tx_id = pt.id "
             "WHERE pt.user_id = :uid "
             "ORDER BY pt.created_at DESC "
             "LIMIT :lim OFFSET :off"
@@ -73,7 +74,10 @@ def get_my_packet_history(
                 "delta": r[1],
                 "reason": r[2],
                 # (166) 원장 reason은 enum이라 부분 수정은 생성 로그 source로 구분
-                "reason_label": "부분 수정" if (r[2] == "generation" and r[6] == "inpaint") else reason_labels.get(r[2], r[2]),
+                # (step44) 마케팅 리포트는 생성 로그 없이 marketing_reports.packet_tx_id로 연결
+                "reason_label": ("부분 수정" if (r[2] == "generation" and r[6] == "inpaint")
+                                 else "마케팅 리포트" if (r[2] == "generation" and r[7] is not None)
+                                 else reason_labels.get(r[2], r[2])),
                 "ref_log_id": r[3],
                 "balance_after": r[4],
                 "created_at": r[5].isoformat() if r[5] else None,

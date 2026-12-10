@@ -101,7 +101,7 @@ async def create_locations(
     style = db.query(Style).filter(Style.episode_id == episode_id).first()
     style_prompt = style.prompt_snippet if style else STYLE_PRESETS["korean_webtoon"]["prompt"]
     ep_aspect_ratio = get_aspect_ratio(episode.gate_status)
-    job = create_job(total=len(locations_data))
+    job = create_job(total=len(locations_data), owner_id=current_user.id)
 
     run_job_in_background(
         background_tasks,
@@ -207,7 +207,7 @@ async def regenerate_location(
 
     style = db.query(Style).filter(Style.episode_id == location.episode_id).first()
     style_prompt = style.prompt_snippet if style else STYLE_PRESETS["korean_webtoon"]["prompt"]
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     run_job_in_background(
         background_tasks,

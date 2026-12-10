@@ -2,7 +2,6 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 # app.* 로거(push/service 등 BackgroundTasks)가 uvicorn 로그에 출력되도록 핸들러 설정
 _app_logger = logging.getLogger("app")
@@ -43,6 +42,7 @@ from app.quick.router import router as quick_router
 from app.myworks.router import router as myworks_router
 from app.detail.router import router as detail_router
 from app.ad.router import router as ad_router
+from app.marketing.router import router as marketing_router
 
 settings = get_settings()
 
@@ -92,6 +92,7 @@ app.include_router(quick_router, prefix=settings.API_V1_PREFIX)
 app.include_router(myworks_router, prefix=settings.API_V1_PREFIX)
 app.include_router(detail_router, prefix=settings.API_V1_PREFIX)
 app.include_router(ad_router, prefix=settings.API_V1_PREFIX)
+app.include_router(marketing_router, prefix=settings.API_V1_PREFIX)
 
 
 import os
@@ -156,7 +157,7 @@ def robots_txt():
         "Disallow: /api/\n"
         "Disallow: /docs\n"
         "\n"
-        f"Sitemap: https://ssagda.com/WEBTOON/sitemap.xml\n"
+        "Sitemap: https://ssagda.com/WEBTOON/sitemap.xml\n"
     )
     return PlainTextResponse(body, media_type="text/plain")
 

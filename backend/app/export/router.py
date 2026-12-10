@@ -59,7 +59,7 @@ async def export_episode(
     if body.format not in valid_formats:
         raise HTTPException(status_code=400, detail=f"Invalid format. Use: {valid_formats}")
 
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     async def _export():
         bg_db = SessionLocal()

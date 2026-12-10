@@ -106,7 +106,7 @@ async def create_motion(
     # spec.motion 초기화
     from sqlalchemy.orm.attributes import flag_modified
     spec = dict(cut.spec)
-    job = create_job(total=settings.MOTION_CANDIDATES)
+    job = create_job(total=settings.MOTION_CANDIDATES, owner_id=current_user.id)
     spec["motion"] = {
         "status": "queued",
         "subject_ids": body.subject_ids,
@@ -330,7 +330,7 @@ async def create_reel(
 
     # gate_status.reel 초기화
     from sqlalchemy.orm.attributes import flag_modified
-    job = create_job(total=cut_count + 1)
+    job = create_job(total=cut_count + 1, owner_id=current_user.id)
     gs["reel"] = {"status": "queued", "job_id": job.job_id}
     episode.gate_status = gs
     flag_modified(episode, "gate_status")

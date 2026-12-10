@@ -381,10 +381,10 @@ async def revert_to_gate(
 
 
 @router.get("/jobs/{job_id}")
-async def poll_job(job_id: str):
-    """Job 상태 폴링. API-Spec 9장."""
+async def poll_job(job_id: str, current_user: User = Depends(get_current_user)):
+    """Job 상태 폴링. API-Spec 9장. (203) 남의 job은 없는 것처럼 404."""
     job = get_job(job_id)
-    if not job:
+    if not job or (job.owner_id is not None and job.owner_id != current_user.id):
         raise HTTPException(status_code=404, detail="Job not found")
     return job.to_dict()
 

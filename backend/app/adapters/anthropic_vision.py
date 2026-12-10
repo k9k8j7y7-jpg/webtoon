@@ -121,6 +121,87 @@ async def analyze_reference_ad(
     raise last_error
 
 
+def _call_claude_json_sync(system_prompt, content, *, model, max_tokens, timeout,
+                           purpose, kind, user_id):
+    """동기 1회 호출 → (parsed|None, raw_text, usage). 원가 기록 포함."""
+    client = _get_client()
+    t0 = time.time()
+    try:
+        response = client.messages.create(
+            model=model,
+            max_tokens=max_tokens,
+            system=system_prompt,
+            messages=[{"role": "user", "content": content}],
+            timeout=timeout,
+        )
+    except Exception as e:
+        try:
+            from app.costs.recorder import record_api_call
+            record_api_call(provider="anthropic", model=model, kind=kind, purpose=purpose,
+                            user_id=user_id, duration_ms=int((time.time() - t0) * 1000),
+                            status="error", error_code=type(e).__name__)
+        except Exception:
+            pass
+        raise
+    duration_ms = int((time.time() - t0) * 1000)
+    try:
+        from app.costs.recorder import record_api_call
+        record_api_call(
+            provider="anthropic", model=model, kind=kind, purpose=purpose, user_id=user_id,
+            units={"tokens_in": response.usage.input_tokens,
+                   "tokens_out": response.usage.output_tokens},
+            duration_ms=duration_ms,
+        )
+    except Exception:
+        pass
+    raw_text = response.content[0].text.strip() if response.content else ""
+    return _parse_json(raw_text), raw_text, response
+
+
+async def call_claude_json(
+    system_prompt: str,
+    user_text: str,
+    *,
+    purpose: str,
+    user_id: int | None = None,
+    images: list[tuple[bytes, str]] | None = None,
+    max_tokens: int = 4096,
+    timeout: float = 120.0,
+) -> dict:
+    """범용 Claude JSON 호출(텍스트·이미지). 스레드에서 실행(이벤트 루프 안 막음).
+
+    파싱 실패·API 오류 시 1회 재시도. 반환 dict에 `_meta`(토큰·stop_reason) 포함.
+    """
+    import asyncio
+    content = []
+    for img_bytes, mime in images or []:
+        content.append({"type": "image", "source": {
+            "type": "base64", "media_type": mime,
+            "data": base64.standard_b64encode(img_bytes).decode("ascii")}})
+    content.append({"type": "text", "text": user_text})
+    kind = "vision" if images else "text"
+
+    last_error = None
+    for attempt in range(1, 3):
+        try:
+            parsed, raw, resp = await asyncio.to_thread(
+                _call_claude_json_sync, system_prompt, content,
+                model=_REF_BRIEF_MODEL, max_tokens=max_tokens, timeout=timeout,
+                purpose=purpose, kind=kind, user_id=user_id)
+        except Exception as e:
+            last_error = e
+            logger.warning("claude %s attempt %d failed: %s", purpose, attempt, e)
+            continue
+        if isinstance(parsed, dict):
+            parsed["_meta"] = {"tokens_in": resp.usage.input_tokens,
+                               "tokens_out": resp.usage.output_tokens,
+                               "stop_reason": resp.stop_reason}
+            return parsed
+        last_error = ValueError(f"JSON parse failed (stop={resp.stop_reason}): {raw[:200]}")
+        logger.warning("claude %s attempt %d: %s", purpose, attempt, last_error)
+    raise last_error
+
+
 def _parse_json(text: str) -> dict | None:
     """JSON 파싱. markdown fence 제거."""
     cleaned = text.strip()

@@ -8,7 +8,7 @@ import uuid
 import asyncio
 import logging
 from datetime import datetime, timezone
-from typing import Any, Callable, Coroutine
+from typing import Any, Coroutine
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -25,6 +25,7 @@ class Job:
     error: str | None = None
     failed: list = field(default_factory=list)  # 실패한 cut_id 목록
     created_at: str = ""
+    owner_id: int | None = None  # (203) 폴링 소유자 확인 — None이면 확인 생략(하위호환)
 
     def to_dict(self) -> dict:
         return {
@@ -41,12 +42,13 @@ class Job:
 _jobs: dict[str, Job] = {}
 
 
-def create_job(total: int = 0) -> Job:
+def create_job(total: int = 0, owner_id: int | None = None) -> Job:
     job_id = f"job_{uuid.uuid4().hex[:12]}"
     job = Job(
         job_id=job_id,
         progress={"done": 0, "total": total},
         created_at=datetime.now(timezone.utc).isoformat(),
+        owner_id=owner_id,
     )
     _jobs[job_id] = job
     return job

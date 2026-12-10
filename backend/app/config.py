@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     # Anthropic API (참고 광고 브리프)
     ANTHROPIC_API_KEY: str = ""
     REF_BRIEF_MODEL: str = "claude-sonnet-4-6"
+    # 내 마케팅 기능 플래그 — 관리자 + 이 user id들만 (지시서-마케팅리포트, 커밋 4에서 정리)
+    FEATURE_MARKETING_USERS: str = "1,6"
 
     # OpenAI API
     OPENAI_API_KEY: str = ""

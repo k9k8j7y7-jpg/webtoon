@@ -108,7 +108,7 @@ async def create_characters(
     style_preset_key = style.preset_key if style else "korean_webtoon"
 
     # Job 생성 + 백그라운드 실행
-    job = create_job(total=len(characters_data))
+    job = create_job(total=len(characters_data), owner_id=current_user.id)
     ref_keys = [c.get("ref_key", "") for c in characters_data]
 
     run_job_in_background(
@@ -520,7 +520,7 @@ async def regenerate_character(
 
     style = db.query(Style).filter(Style.episode_id == character.episode_id).first()
     style_prompt = style.prompt_snippet if style else STYLE_PRESETS["korean_webtoon"]["prompt"]
-    job = create_job(total=1)
+    job = create_job(total=1, owner_id=current_user.id)
 
     run_job_in_background(
         background_tasks,
