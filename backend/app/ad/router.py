@@ -170,9 +170,10 @@ REVIEW_TOON_LIMIT_MSG = "오늘은 5번까지 만들 수 있어요. 내일 다�
 
 async def generate_review_toon(user_id: int, *, review_text: str = "", image: tuple[bytes, str] | None = None,
                                product_name: str = "") -> tuple[dict, str]:
-    """후기 1개(텍스트 또는 캡처) → 정리된 4컷 dict와 저장용 후기 원문(마스킹). 구조 불량이면 1회 재시도.
+    """후기 1개(텍스트 또는 캡처) → 정리된 4컷 dict와 저장용 후기 원문(마스킹).
 
-    호출 측에서 일 5회 가드를 먼저 확인할 것. 실패 시 예외.
+    구조 불량·훅/헤드 15자 초과면 1회 재시도(재시도는 purpose=review_toon_retry — 일 5회 횟수에 안 셈).
+    길이 초과는 두 번째에 수용. 호출 측에서 일 5회 가드를 먼저 확인할 것. 실패 시 예외.
     """
     from app.adapters.anthropic_vision import call_claude_json
     from app.marketing.service import mask_personal
@@ -183,19 +184,29 @@ async def generate_review_toon(user_id: int, *, review_text: str = "", image: tu
     last = None
     for attempt in range(2):
         raw = await call_claude_json(
-            rt.SYSTEM_PROMPT, user_prompt, purpose=REVIEW_TOON_PURPOSE, user_id=user_id,
+            rt.SYSTEM_PROMPT, user_prompt,
+            purpose=REVIEW_TOON_PURPOSE if attempt == 0 else REVIEW_TOON_PURPOSE + "_retry", user_id=user_id,
             images=[image] if image else None, max_tokens=1500, timeout=60,
         )
         problem = rt.validate_shape(raw)
         if problem is None:
             t = rt.normalize(raw)
+            long_ = rt.length_problem(t)
+            if long_ and attempt == 0:
+                logger.warning("review_toon attempt 1 too long: %s → retry", long_)
+                last = t
+                continue
             src = masked or mask_personal(t.get("review_text") or "")
             if image is not None and not src:
                 raise ValueError("캡처에서 후기를 읽지 못했어요")
             return t, src
-        last = ValueError(f"review_toon shape: {problem}")
         logger.warning("review_toon attempt %d bad shape: %s", attempt + 1, problem)
-    raise last
+        if isinstance(last, dict):  # 첫 결과(길이만 초과)가 있으면 그걸 씀
+            src = masked or mask_personal(last.get("review_text") or "")
+            if src:
+                return last, src
+        last = ValueError(f"review_toon shape: {problem}")
+    raise last if isinstance(last, Exception) else ValueError("review_toon failed")
 
 
 def _require_marketing(user: User):
@@ -284,6 +295,7 @@ async def review_toon(
         episode.gate_status = gs
         db.commit()
 
+    db.commit()  # REPEATABLE READ 스냅샷 끊기 — 방금 기록된 api_calls까지 세도록
     return {
         **t,
         "review_text": src,

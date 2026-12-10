@@ -6,12 +6,15 @@ note "실제 고객 후기를 바탕으로 재구성했어요"는 코드에서 �
 
 import re
 
-from app.prompts.ad_banned_words import prompt_block, scrub
+from app.prompts.ad_banned_words import BANNED, find, prompt_block, scrub
 from app.prompts.marketing_report import strip_emoji, _walk_strip
 
 REVIEW_NOTE = "실제 고객 후기를 바탕으로 재구성했어요"
 BEATS = ["고민", "계기", "변화", "만족"]
 MAX_REVIEW_CHARS = 1500
+HOOK_MAX = 15
+HEAD_MAX = 15
+_BANNED_TO = {label: to for _, label, to in BANNED}
 
 SYSTEM_PROMPT = f"""\
 너는 이지툰의 리뷰 웹툰 작가다. 실제 고객 후기 1개를 인스타툰 4컷으로 재구성한다.
@@ -63,6 +66,15 @@ def validate_shape(raw: dict) -> str | None:
     return None
 
 
+def length_problem(t: dict) -> str | None:
+    """정리된 결과의 길이 초과(재시도 1회 사유, 두 번째엔 수용)."""
+    if len(t.get("hook") or "") > HOOK_MAX:
+        return f"hook {len(t['hook'])}자"
+    if len(t.get("head") or "") > HEAD_MAX:
+        return f"head {len(t['head'])}자"
+    return None
+
+
 def _clean(s) -> str:
     s = strip_emoji(s if isinstance(s, str) else "")
     return re.sub(r"\s{2,}", " ", s).strip()
@@ -71,7 +83,12 @@ def _clean(s) -> str:
 def normalize(raw: dict) -> dict:
     """모델 출력 정리: 이모지 제거·beat 순서 고정·금지어 코드 대체·note 고정."""
     r = _walk_strip({k: v for k, v in (raw or {}).items() if k != "_meta"})
-    banned: list[dict] = [b for b in (r.get("banned") or []) if isinstance(b, dict) and b.get("from")]
+    # 모델이 적은 "바꾼 말"은 사전 라벨로 정규화(설명문 "to" 버림) — 사전에 없는 말은 버림
+    banned: list[dict] = []
+    for b in r.get("banned") or []:
+        if isinstance(b, dict):
+            for label in find(re.sub(r"\(.*?\)", "", str(b.get("from") or ""))):  # 괄호 설명 제외
+                banned.append({"from": label, "to": _BANNED_TO[label]})
 
     def _sc(s):
         new, found = scrub(_clean(s))
