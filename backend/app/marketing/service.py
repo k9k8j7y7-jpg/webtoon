@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 REPORT_PURPOSE = "marketing_report"
 INPUT_PURPOSE = "marketing_input"
-REPORT_MAX_TOKENS = 4500
+REPORT_MAX_TOKENS = 6000
 REPORT_TIMEOUT = 150.0
 MAX_REVIEWS = 40
 MAX_REVIEW_CHARS = 600
