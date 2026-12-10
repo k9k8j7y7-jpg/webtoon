@@ -213,7 +213,7 @@ def grant_packets(
         },
     )
 
-    logger.warning(
+    logger.info(
         "Packet grant(%s): user=%s, amount=%d, balance=%d→%d",
         reason, user_id, amount, balance, new_balance,
     )

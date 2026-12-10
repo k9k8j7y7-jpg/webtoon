@@ -13,6 +13,7 @@ from app.projects.models import Episode, Project
 from app.storyboard.models import GenerationLog
 from app.packets.service import grant_packets
 from app.notices.models import Notice
+from app.payments.service import PENDING_ORDER_TTL_MINUTES, expire_pending_orders
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -377,21 +378,16 @@ def list_orders(
 
 
 @router.post("/orders/expire-pending")
-def expire_pending_orders(
+def expire_pending_orders_endpoint(
+    minutes: int = Query(PENDING_ORDER_TTL_MINUTES, ge=0, le=60 * 24 * 30),
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    """24시간 이상 된 pending 주문을 일괄 만료(failed) 처리."""
-    cutoff = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    result = db.execute(
-        text(
-            "UPDATE orders SET status = 'failed' "
-            "WHERE status = 'pending' AND created_at < :cutoff"
-        ),
-        {"cutoff": cutoff},
-    )
+    """(199) minutes분(기본 30) 지난 pending 주문을 cancelled로. 봇 야간 정리와 같은 함수.
+    minutes는 검증용 인자(0이면 지금 이전 전부)."""
+    n = expire_pending_orders(db, minutes)
     db.commit()
-    return {"expired_count": result.rowcount}
+    return {"expired_count": n, "minutes": minutes}
 
 
 # ── 4단계: 공지 관리 ─────────────────────────────────────────

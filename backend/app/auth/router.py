@@ -1,5 +1,6 @@
 import hmac
 import logging
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -10,11 +11,36 @@ from app.auth.jwt import create_access_token
 from app.auth.oauth import EXCHANGE_HANDLERS
 from app.users.models import User
 from app.packets.service import grant_packets
-from app.social.service import notify
+from app.social.service import notify, normalize_nickname, validate_nickname
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _nickname_taken(db: Session, nick: str) -> bool:
+    return db.query(User.id).filter(User.nickname == nick).first() is not None
+
+
+def default_nickname(db: Session, candidate: str | None, user_id: int) -> str:
+    """(186) 가입 시 기본 작가명.
+
+    소셜 표시 이름/별명이 규칙(2~20자 한글·영문·숫자·_)에 맞으면 그대로(중복이면 뒤에 숫자),
+    없거나 규칙 밖이거나 마스킹(*) 값이면 '새작가{id}'. 마스킹 아이디(sin0****)는 절대 쓰지 않는다.
+    """
+    nick = normalize_nickname(candidate or "")
+    if nick and "*" not in nick and validate_nickname(nick) is None:
+        if not _nickname_taken(db, nick):
+            return nick
+        for i in range(2, 100):
+            suffix = str(i)
+            cand = nick[: 20 - len(suffix)] + suffix
+            if not _nickname_taken(db, cand):
+                return cand
+    fallback = f"새작가{user_id}"
+    if not _nickname_taken(db, fallback):
+        return fallback
+    return f"새작가{user_id}_{uuid.uuid4().hex[:4]}"
 
 
 class OAuthCallbackRequest(BaseModel):
@@ -81,6 +107,13 @@ async def oauth_callback(
         db.add(user)
         db.commit()
         db.refresh(user)
+        # (186) 기본 작가명 — 실패해도 가입은 계속(nickname NULL이면 프론트가 "새 작가" 표시)
+        try:
+            user.nickname = default_nickname(db, oauth_info.nickname, user.id)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("기본 작가명 설정 실패: user_id=%s", user.id)
         # 환영 패킷 3개 지급 + 알림
         try:
             grant_packets(user.id, 3, db, reason="welcome")
@@ -92,6 +125,7 @@ async def oauth_callback(
                 link="/my",
             )
             db.commit()
+            logger.info("signup ok user=%s provider=%s welcome=+3", user.id, user.provider)
         except Exception:
             logger.exception("환영 패킷 지급 실패: user_id=%s", user.id)
         is_new = True

@@ -12,6 +12,8 @@ class OAuthUserInfo:
     provider_uid: str
     email: str | None
     display_name: str | None
+    # (186) 기본 작가명 후보: 네이버 nickname, 카카오 nickname, 구글 name
+    nickname: str | None = None
 
 
 async def exchange_google(code: str) -> OAuthUserInfo:
@@ -44,6 +46,7 @@ async def exchange_google(code: str) -> OAuthUserInfo:
         provider_uid=data["id"],
         email=data.get("email"),
         display_name=data.get("name"),
+        nickname=data.get("name"),
     )
 
 
@@ -77,6 +80,7 @@ async def exchange_kakao(code: str) -> OAuthUserInfo:
         provider_uid=str(data["id"]),
         email=kakao_account.get("email"),
         display_name=profile.get("nickname"),
+        nickname=profile.get("nickname"),
     )
 
 
@@ -107,6 +111,7 @@ async def exchange_naver(code: str, state: str | None = None) -> OAuthUserInfo:
         provider_uid=data["id"],
         email=data.get("email"),
         display_name=data.get("name") or data.get("nickname"),
+        nickname=data.get("nickname"),
     )
 
 

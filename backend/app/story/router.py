@@ -585,7 +585,7 @@ async def create_ad_brief(
     episode = _get_episode_for_user(db, project_id, episode_id, current_user.id)
 
     import json as _json
-    from app.prompts.ad_brief import generate_ad_brief as _gen
+    from app.prompts.ad_brief import generate_ad_brief as _gen, keep_target_wording
 
     gate_status = episode.gate_status
     # 복사본에서 수정 — 제자리 수정 시 SQLAlchemy JSON 변경 감지 실패로 저장 누락
@@ -629,7 +629,7 @@ async def create_ad_brief(
         _vps = _vps[:1]
     idea_brief["ad_brief_result"] = {
         "key_message": result.get("key_message", ""),
-        "target_summary": result.get("target_summary", ""),
+        "target_summary": keep_target_wording(body.target_audience, result.get("target_summary", "")),
         "visual_points": _vps,
     }
 

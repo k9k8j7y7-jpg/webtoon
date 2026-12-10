@@ -16,6 +16,7 @@ from app.database import get_db
 from app.auth.deps import get_current_user
 from app.users.models import User
 from app.payments.products import get_product, list_products
+from app.payments.service import is_order_stale
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["payments"])
@@ -111,12 +112,24 @@ def confirm_payment(
         db.rollback()
         return {"status": "already_paid", "message": "이미 처리된 주문입니다"}
 
-    if status != "pending":
-        raise HTTPException(400, f"처리할 수 없는 주문 상태입니다: {status}")
-
     # 소유자 검증
     if order_user_id != current_user.id:
         raise HTTPException(403, "본인의 주문이 아닙니다")
+
+    # (199) 30분 지난 대기 주문은 승인 거부 — 봇이 아직 안 돌았으면 여기서 cancelled 처리
+    if status == "pending" and is_order_stale(db, order_id_pk):
+        db.execute(
+            text("UPDATE orders SET status = 'cancelled' WHERE id = :id AND status = 'pending'"),
+            {"id": order_id_pk},
+        )
+        db.commit()
+        status = "cancelled"
+    if status == "cancelled":
+        logger.info("confirm rejected: order=%s user=%s status=cancelled(expired)", req.order_id, current_user.id)
+        raise HTTPException(400, "결제 시간(30분)이 지나 주문이 취소됐어요. 요금 페이지에서 다시 결제해 주세요.")
+
+    if status != "pending":
+        raise HTTPException(400, f"처리할 수 없는 주문 상태입니다: {status}")
 
     # 금액 검증 (조작 방지)
     if req.amount != order_amount:

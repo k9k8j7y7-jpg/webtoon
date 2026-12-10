@@ -451,7 +451,7 @@ def check_script_smoke(db) -> dict:
             {"pid": project_id},
         ).scalar() or 0
 
-        result_proxy = db.execute(
+        db.execute(
             text(
                 "INSERT INTO episodes (project_id, episode_no, title, gate_status, script) "
                 "VALUES (:pid, :eno, :title, :gs, :script)"
@@ -600,6 +600,18 @@ def _send_bot_push(db, body: str, run_at: datetime) -> dict:
         return {"status": "fail", "value": "발송 실패", "detail": str(e)[:200]}
 
 
+def check_pending_orders(db) -> dict:
+    """(199) 30분 지난 pending 주문 → cancelled. 정리 단계라 항상 ok(예외만 fail)."""
+    from app.payments.service import expire_pending_orders, PENDING_ORDER_TTL_MINUTES
+    try:
+        n = expire_pending_orders(db, PENDING_ORDER_TTL_MINUTES)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"key": "pending_orders", "status": "ok", "value": f"취소 {n}건", "detail": ""}
+
+
 # ── 메인 실행 ──────────────────────────────────────────────────
 
 
@@ -630,7 +642,7 @@ def run_nightly():
                 })
 
         # DB 필요
-        for fn in [check_cost_today]:
+        for fn in [check_cost_today, check_pending_orders]:
             try:
                 extra_results.append(fn(db))
             except Exception as e:

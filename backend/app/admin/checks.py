@@ -32,6 +32,7 @@ CHECK_KO = {
     "model_smoke":    {"label": "모델 연기",       "desc": "Gemini·GPT 헬스체크"},
     "script_smoke":   {"label": "대본 연기",       "desc": "한 컷 대본 E2E 테스트"},
     "notify_push":    {"label": "푸시 발송",       "desc": "관리자 웹푸시 알림"},
+    "pending_orders": {"label": "대기 주문 정리",  "desc": "30분 지난 결제 대기 주문 취소"},
 }
 
 

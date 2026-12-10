@@ -52,7 +52,7 @@ SYSTEM_INSTRUCTION = """너는 SNS 광고 크리에이티브 디렉터야.
 
 {
   "key_message": "핵심 메시지 한 줄 (20자 이내)",
-  "target_summary": "타깃 요약 한 줄",
+  "target_summary": "타깃 요약 한 줄 (브리프에 타깃이 있으면 그 표현과 기호 ~ · - / & 를 그대로 유지)",
   "copy_candidates": [
     {"head": "헤드카피 (12자 이내)", "sub": "서브카피 (25자 이내)"},
     {"head": "...", "sub": "..."},
@@ -98,6 +98,24 @@ REWRITE_COPY_INSTRUCTION = """기존 카피를 아래 방향으로 다시 써라
 기존 head와 sub를 참고하되, 방향에 맞게 완전히 새로 작성.
 JSON으로만 응답: {"head": "새 헤드카피", "sub": "새 서브카피"}
 """
+
+
+# (191) 타깃 원문의 기호 — AI 요약이 하나라도 빠뜨리면 원문을 그대로 쓴다
+TARGET_KEEP_CHARS = "~·-/&"
+
+
+def keep_target_wording(target_audience: str, summary: str) -> str:
+    """AI target_summary가 원문 타깃의 기호(~·-/&)나 숫자를 빠뜨렸으면 원문으로 대체."""
+    src = (target_audience or "").strip()
+    if not src:
+        return summary or ""
+    out = summary or ""
+    for ch in TARGET_KEEP_CHARS:
+        if src.count(ch) > out.count(ch):
+            return src
+    if not out.strip():
+        return src
+    return out
 
 
 async def generate_ad_brief(
