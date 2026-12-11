@@ -1,6 +1,12 @@
 # 진행 상태 추적
 
-## 현재: 내 마케팅 커밋 4(플래그·문서) (2026-12-11)
+## 현재: 마케팅 보완1 — 커밋 B 배포·검증 완료(7b462d9) → 커밋 A(204·205·207 프론트) 대기 (2026-12-11)
+- 206 프롬프트(제목 손님에게·15자·강요형 금지, 내용 2문장 해요체) — testuser1 리포트 9로 검증 후 삭제. 남은 문제: 카드 1이 예시 제목을 그대로 복사, 카드 3 제목 19자(공백 포함)
+- 208 purge_report(삭제 시 입력·결과 비움, 분석 중 삭제 시 결과 폐기·미차감). **탈퇴 경로 없음**. report_json은 JSON null로 저장됨(SQL NULL 아님)
+- 209 조사 문서 후기 인용 → 요약. 210 deploy.sh 가드 = /internal/active-jobs + 리포트 진행, `--check-only`
+- testuser1 ep256 soft-delete 완료. u6 리포트·ep260 보존
+
+## (이전) 내 마케팅 커밋 4(플래그·문서) (2026-12-11)
 - 플래그 판정 `app/marketing/flags.py` 단일(관리자 + `FEATURE_MARKETING_USERS` 기본 "1,6"=testuser1·u6). 운영 .env에 키 없음(기본값 사용) 확인
 - 관리자 돈 탭 "용도별" 표: 백엔드 최상위 `by_purpose` 신설(api_calls purpose별 건수·원가, 마케팅 리포트 패킷) — 기존엔 프론트가 읽는 필드가 없어 표 미표시였음
 - deploy.sh 대기 검사: Anthropic 잔류 연결 제외 + 마케팅 리포트 queued/running(10분 내) DB 확인
