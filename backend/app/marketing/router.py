@@ -85,6 +85,7 @@ async def create_report(
     url: str = Form(""),
     channels: str = Form(""),          # 쉼표 구분 또는 JSON 배열
     reviews_text: str = Form(""),
+    reviews_json: str = Form(""),       # 205 행 방식 [{star, text}] — 있으면 reviews_text보다 우선
     web_fill: bool = Form(False),
     photo: UploadFile | None = File(None),
     review_images: list[UploadFile] | None = File(None),
@@ -170,7 +171,15 @@ async def create_report(
             notes.append("웹: " + got["error"])
 
     # 후기: 텍스트 + 캡처
-    reviews = svc.parse_reviews_text(reviews_text)
+    rows = None
+    if reviews_json.strip():
+        try:
+            rows = json.loads(reviews_json)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="후기 목록 형식이 올바르지 않아요")
+        if not isinstance(rows, list):
+            raise HTTPException(status_code=400, detail="후기 목록 형식이 올바르지 않아요")
+    reviews = svc.parse_review_rows(rows) if rows is not None else svc.parse_reviews_text(reviews_text)
     review_src = ["텍스트"] if reviews else []
     for f in review_images:
         data, mime = await _read_image(f)

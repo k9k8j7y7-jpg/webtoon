@@ -157,7 +157,7 @@ WEBTOON/
 - **구독·알림:** `notify()` 단일 진입점. BackgroundTasks에서 `send_push()` 직접 호출. WebAPK 자동 재구독
 - **문의:** 1:1 열람. 관리자 API POST 통일. `<select>` 명시 색상(dark 상속 금지)
 - **아이디어 단락:** `target_section`+`direction`→단락 모드(0패킷). 칩 `flex-wrap`(가로 스크롤 금지)
-- **내 마케팅(리포트·후기 웹툰):** 플래그 판정 `app/marketing/flags.py` 단일(관리자+`FEATURE_MARKETING_USERS` 기본 "1,6"=testuser1·u6, 미허용 404). **손님 후기 원문·캡처를 git에 커밋 금지**(scratch/·테스트 픽스처 포함 — 예시는 지어낸 문장으로). 저장 전 `mask_personal()`(이름+님·아이디) 필수, 리포트 삭제 = `purge_report()`(입력·결과 즉시 비움, 비용·패킷 열만 보존). 탈퇴 경로 생기면 같은 함수 적용. 후기 웹툰 note `REVIEW_NOTE`("실제 고객 후기를 바탕으로 재구성했어요") **코드 고정·삭제 불가**(프론트·story/router·prompts 3곳 동일 문자열). **리뷰·입력에 없는 효능·수치·후기·평점 생성 금지**, 인용은 원문만, 광고 금지어는 `prompts/ad_banned_words.py`(`scrub`·`find`)로 대체+"바꾼 말" 표시. 원가 purpose = `marketing_input`·`marketing_report`·`review_toon`·`review_toon_retry`(재시도는 일 5회에 안 셈)
+- **내 마케팅(리포트·후기 웹툰):** 플래그 판정 `app/marketing/flags.py` 단일(관리자+`FEATURE_MARKETING_USERS` 기본 "1,6"=testuser1·u6, 미허용 404). **손님 후기 원문·캡처를 git에 커밋 금지**(scratch/·테스트 픽스처 포함 — 예시는 지어낸 문장으로). 저장 전 `mask_personal()`(이름+님·아이디) 필수, 리포트 삭제 = `purge_report()`(입력·결과 즉시 비움, 비용·패킷 열만 보존). 탈퇴 경로 생기면 같은 함수 적용. 후기 웹툰 note `REVIEW_NOTE`("실제 고객 후기를 바탕으로 재구성했어요") **코드 고정·삭제 불가**(프론트·story/router·prompts 3곳 동일 문자열). **리뷰·입력에 없는 효능·수치·후기·평점 생성 금지**, 인용은 원문만, 광고 금지어는 `prompts/ad_banned_words.py`(`scrub`·`find`)로 대체+"바꾼 말" 표시. 원가 purpose = `marketing_input`·`marketing_report`·`marketing_headline_retry`(제목 20자 초과 시 1회)·`review_toon`·`review_toon_retry`(재시도는 일 5회에 안 셈). 공용 자동 높이 칸 = `components/AutoTextarea.jsx`(4~12줄)
 
 ### 작업 환경
 - **Antigravity 협업:** 프론트 작업은 Antigravity, 배포·커밋은 Claude Code. ahead 0 필수

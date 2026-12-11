@@ -6,7 +6,8 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
-import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2, BarChart3, MessageSquareQuote } from 'lucide-react';
+import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2, BarChart3, MessageSquareQuote, ArrowLeft } from 'lucide-react';
+import AutoTextarea from '../AutoTextarea';
 import { AD_PURPOSES, AD_MOODS, styleKo } from '../../utils/adBriefLabels';
 
 // ref_brief API 응답 → 폼 state 매핑
@@ -124,6 +125,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
   const savedReview = gateStatus?.idea_brief?.origin === 'review' ? (gateStatus?.idea_brief?.review_toon || null) : null;
   const [rvResult, setRvResult] = useState(null);   // 이번 화면에서 만든 결과
   const [rvReset, setRvReset] = useState(false);    // [다른 후기로] → 입력 다시 보기
+  const [rvPrev, setRvPrev] = useState(null);       // (207) [다른 후기로] 전 카드 — {data, wasResult}
   const review = rvResult || (rvReset ? null : savedReview);
   const reviewActive = !!(rvResult || savedReview || rvReset);  // 고정 note 판정 (입력 다시 보기 중에도 유지)
   const [rvText, setRvText] = useState('');
@@ -212,6 +214,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         not_in_review: data.not_in_review || [], banned: data.banned || [], ref_structure: data.ref_structure,
       });
       setRvReset(false);
+      setRvPrev(null);  // (207) 새 후기 카드가 생기면 돌아가기 대상 없음
       setRvRemaining(data.remaining_today);
       setRvCopyToggle(true);
       setRvOpen(true);
@@ -591,6 +594,13 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         <div className="glass-card p-4 space-y-3 min-w-0" data-testid="review-toon-card">
           {!review ? (
             <>
+              {rvPrev && !rvBusy && (
+                <button type="button" data-testid="review-toon-back"
+                  onClick={() => { if (rvPrev.wasResult) setRvResult(rvPrev.data); setRvReset(false); setRvPrev(null); setRvError(''); setRvOpen(true); }}
+                  className="flex items-center gap-1 text-xs font-bold text-comic-orange hover:underline">
+                  <ArrowLeft size={13} /> 방금 만든 후기로 돌아가기
+                </button>
+              )}
               <div className="flex items-start gap-3">
                 <MessageSquareQuote size={20} className="text-comic-orange mt-0.5 shrink-0" />
                 <div className="flex-1 min-w-0">
@@ -638,8 +648,11 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {showReviewEntry && (
-                    <button type="button" onClick={() => { setRvResult(null); setRvReset(true); setRvError(''); }}
-                      className="text-[10px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">다른 후기로</button>
+                    <button type="button" data-testid="review-toon-other"
+                      onClick={() => { setRvPrev({ data: review, wasResult: !!rvResult }); setRvResult(null); setRvReset(true); setRvError(''); }}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-comic-orange/50 text-[11px] font-bold text-comic-orange bg-white dark:bg-zinc-900 hover:bg-orange-50 dark:hover:bg-orange-900/20">
+                      <RefreshCw size={12} /> 다른 후기로
+                    </button>
                   )}
                   <button type="button" onClick={() => setRvOpen(o => !o)} aria-label="접기">
                     {rvOpen ? <ChevronUp size={14} className="text-gray-400" /> : <ChevronDown size={14} className="text-gray-400" />}
@@ -775,11 +788,11 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         {/* 전달 내용 */}
         <div>
           <label className="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1 block">어떤 내용을 전달하고 싶나요?</label>
-          <textarea
+          <AutoTextarea
             value={keyMessage} onChange={e => setKeyMessage(e.target.value)}
             placeholder={MSG_PLACEHOLDERS[phIdx]}
-            rows={2}
-            className="w-full px-3 py-2.5 border-2 border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-sm text-ink-black dark:text-white placeholder-gray-500 dark:placeholder-gray-500 focus:border-amber-500 focus:outline-none resize-none"
+            data-testid="brief-key-message"
+            className="w-full px-3 py-2.5 border-2 border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-sm text-ink-black dark:text-white placeholder-gray-500 dark:placeholder-gray-500 focus:border-amber-500 focus:outline-none"
           />
         </div>
 
@@ -789,10 +802,10 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
           <input type="text" value={productName} onChange={e => setProductName(e.target.value)}
             placeholder={_sanitizeHint(refResult?.product_name_hint) || "제품명 (예: 밀본 스칼프 오일)"}
             className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:border-amber-400" />
-          <textarea value={productInfo} onChange={e => setProductInfo(e.target.value)}
+          <AutoTextarea value={productInfo} onChange={e => setProductInfo(e.target.value)}
             placeholder="제품 특징·활용법 (상세페이지 문구를 붙여 넣어도 돼요)"
-            rows={3}
-            className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:border-amber-400 resize-none" />
+            data-testid="brief-product-info"
+            className="w-full px-3 py-2 border border-border dark:border-zinc-700 rounded-xl bg-white dark:bg-zinc-800 text-ink-black dark:text-white placeholder-gray-400 text-sm focus:outline-none focus:border-amber-400" />
           <div className="flex gap-2">
             <button onClick={handleEnrichProduct} disabled={enriching || !productName.trim()}
               className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-700 rounded-full hover:bg-indigo-100 dark:hover:bg-indigo-900/30 disabled:opacity-50 transition-colors">

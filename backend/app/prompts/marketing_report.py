@@ -69,8 +69,8 @@ SYSTEM_PROMPT = f"""\
 - type은 반드시 다음 중 하나: {" / ".join(STRATEGY_TYPES)}
 - channel은 반드시 다음 중 하나: {" / ".join(CHANNELS)}
 - tip은 그 채널에 올리는 요령 한 줄(해요체).
-- headline은 **손님에게 건네는 말**, 15자 이내. "~됩니다"·"~하세요"처럼 결과를 단정하거나 시키는 말(강요형·명령형)은 쓰지 않는다.
-  좋음: "샴푸만으론 부족하셨나요" / 나쁨: "여러 번 사게 됩니다"
+- headline은 **손님에게 건네는 말**, 공백 포함 20자 이내. "~됩니다"·"~하세요"처럼 결과를 단정하거나 시키는 말(강요형·명령형)은 쓰지 않는다.
+  말투만 보는 예시(다른 업종): 좋음 "혼자 와도 편한 자리" / 나쁨 "지금 바로 예약하세요". **예시 문장을 그대로 쓰지 말고** 이 제품·가게에 맞게 새로 쓴다.
 - message는 사장님 화면 카드의 '내용'이자 브리프 '어떤 내용' 칸에 들어간다: **2문장 이내, "~해요" 말투**, 무엇을 보여주는 컷인지만.
   연출 용어(암시·유도·노출·배치)는 쓰지 않는다. 예: "같은 고민을 하던 손님의 아침을 보여줘요. 제품을 쓰고 난 뒤 가벼워진 표정으로 마무리해요."
 - why·target은 각각 한 줄(40자 안팎). gap·persona 각 필드도 한 줄.
@@ -121,10 +121,10 @@ def build_user_prompt(inp: dict) -> str:
     reviews = inp.get("reviews") or []
     if reviews:
         rv = "\n".join(
-            f"{i + 1}. " + (f"★{r['star']}| " if r.get("star") else "") + r.get("text", "")
+            f"{i + 1}. " + (f"★{r['star']}| " if r.get("star") else "") + str(r.get("text", "")).replace("\n", "\n   ")
             for i, r in enumerate(reviews)
         )
-        lines.append(f"## 실제 고객 리뷰 ({len(reviews)}개, 한 줄 한 리뷰)\n{rv}")
+        lines.append(f"## 실제 고객 리뷰 ({len(reviews)}개, 번호 하나 = 리뷰 하나)\n{rv}")
     else:
         lines.append("## 실제 고객 리뷰\n(없음)")
     lines.append("위 자료로 리포트 JSON을 작성해 줘.")
@@ -312,3 +312,20 @@ REVIEW_IMAGE_SYSTEM = """\
 - 별점이 보이면 star에 숫자(1~5), 없으면 null.
 설명·마크다운 없이 JSON만: {"reviews":[{"star":5,"text":"후기 본문"}]}
 """
+
+
+# ── 206: 제목만 다시 쓰기 (20자 초과 시 1회) ──
+HEADLINE_RETRY_SYSTEM = """너는 소상공인 광고 카피를 다듬는 사람이다. 광고 제목 3개만 다시 쓴다.
+- 각 제목은 손님에게 건네는 말, **공백 포함 20자 이내**.
+- "~됩니다"·"~하세요" 같은 단정·명령형 금지. 이모지 금지. 입력에 없는 효능·수치 금지.
+- 각 전략의 뜻(단계·유형·서브·내용)은 그대로 두고 제목만 짧게.
+설명 없이 JSON만: {"headlines": ["", "", ""]}"""
+
+
+def build_headline_retry_prompt(name: str, strategies: list[dict]) -> str:
+    rows = []
+    for i, s in enumerate(strategies[:3]):
+        rows.append(f"{i + 1}. 단계 {s.get('stage', '')} · 유형 {s.get('type', '')}\n"
+                    f"   지금 제목({len((s.get('headline') or '').strip())}자): {s.get('headline', '')}\n"
+                    f"   서브: {s.get('sub', '')}\n   내용: {s.get('message', '')}")
+    return f"제품·가게: {name}\n\n" + "\n".join(rows) + "\n\n제목 3개를 JSON으로 다시 써 줘."

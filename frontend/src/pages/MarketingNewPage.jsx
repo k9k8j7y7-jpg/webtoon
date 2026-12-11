@@ -1,12 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Link2, Camera, Globe, MessageSquareQuote, X, Loader2, Sparkles, ImagePlus } from 'lucide-react';
+import { ArrowLeft, Link2, Camera, Globe, MessageSquareQuote, X, Loader2, Sparkles, ImagePlus, Star, Plus } from 'lucide-react';
 import api from '../api/client';
 import InlinePacketConfirm from '../components/InlinePacketConfirm';
-import { KIND_OPTIONS, CHANNEL_CHIPS, PRICE_TIERS, parseReviewLines } from '../utils/marketingLabels';
+import AutoTextarea from '../components/AutoTextarea';
+import { KIND_OPTIONS, CHANNEL_CHIPS, PRICE_TIERS } from '../utils/marketingLabels';
 
 const inputCls = 'w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 text-sm text-ink-black dark:text-white placeholder:text-gray-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-comic-orange';
 const chipCls = (on) => `px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${on ? 'bg-comic-orange text-white' : 'bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-zinc-700'}`;
+
+// (205) 후기 행 방식 — 한 행 = 별 5개 + 붙여넣기 칸 + ×
+const MAX_REVIEW_ROWS = 20;
+let _rowSeq = 0;
+const newRow = () => ({ id: ++_rowSeq, star: 0, text: '' });
+
+function StarPicker({ value, onChange, disabled }) {
+  return (
+    <div className="flex items-center gap-0.5" role="radiogroup" aria-label="별점">
+      {[1, 2, 3, 4, 5].map(n => (
+        <button key={n} type="button" disabled={disabled} aria-label={`별 ${n}개`} aria-checked={value === n} role="radio"
+          onClick={() => onChange(value === n ? 0 : n)}
+          className="p-0.5 disabled:opacity-60">
+          <Star size={18} className={n <= value ? 'fill-amber-400 text-amber-400' : 'text-gray-300 dark:text-zinc-600'} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ReviewRow({ row, onChange, onRemove, disabled }) {
+  const removeBtn = (cls) => (
+    <button type="button" onClick={onRemove} disabled={disabled} aria-label="후기 행 지우기"
+      className={`shrink-0 text-gray-400 hover:text-red-500 disabled:opacity-40 ${cls}`}><X size={16} /></button>
+  );
+  return (
+    <div className="flex flex-col min-[481px]:flex-row min-[481px]:items-start gap-1.5 min-[481px]:gap-2" data-testid="mk-review-row">
+      <div className="flex items-center justify-between min-[481px]:pt-1.5 shrink-0">
+        <StarPicker value={row.star} onChange={star => onChange({ ...row, star })} disabled={disabled} />
+        {removeBtn('min-[481px]:hidden')}
+      </div>
+      <AutoTextarea className={`${inputCls} flex-1 min-w-0`} value={row.text} disabled={disabled}
+        onChange={e => onChange({ ...row, text: e.target.value })}
+        placeholder="후기 하나를 그대로 붙여넣기" data-testid="mk-review-row-text" />
+      {removeBtn('hidden min-[481px]:block min-[481px]:pt-2')}
+    </div>
+  );
+}
 
 function Section({ no, title, hint, children }) {
   return (
@@ -29,7 +68,7 @@ export default function MarketingNewPage() {
   const [photo, setPhoto] = useState(null);
   const [webFill, setWebFill] = useState(false);
   const [channels, setChannels] = useState([]);
-  const [reviewsText, setReviewsText] = useState('');
+  const [reviewRows, setReviewRows] = useState(() => [newRow(), newRow(), newRow()]);
   const [reviewImages, setReviewImages] = useState([]);
   const photoRef = useRef(null);
   const reviewImgRef = useRef(null);
@@ -46,6 +85,11 @@ export default function MarketingNewPage() {
     api.get('/marketing/reports').then(({ data }) => setNextPackets(data.next_run_packets)).catch(() => setNextPackets(1));
   }, []);
 
+  const filledRows = reviewRows.filter(r => r.text.trim());
+  const updateRow = (id, next) => setReviewRows(rows => rows.map(r => (r.id === id ? next : r)));
+  const removeRow = (id) => setReviewRows(rows => (rows.length <= 1 ? [newRow()] : rows.filter(r => r.id !== id)));
+  const addRow = () => setReviewRows(rows => (rows.length >= MAX_REVIEW_ROWS ? rows : [...rows, newRow()]));
+
   const toggleChannel = (c) => setChannels(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]));
 
   const handleFill = async () => {
@@ -60,7 +104,7 @@ export default function MarketingNewPage() {
       form.append('description', oneLine.trim());
       form.append('url', url.trim());
       form.append('channels', channels.join(','));
-      form.append('reviews_text', reviewsText);
+      form.append('reviews_json', JSON.stringify(filledRows.map(r => ({ star: r.star || null, text: r.text }))));
       form.append('web_fill', webFill ? 'true' : 'false');
       if (photo) form.append('photo', photo);
       reviewImages.forEach(f => form.append('review_images', f));
@@ -117,7 +161,7 @@ export default function MarketingNewPage() {
           ))}
         </div>
         <input className={inputCls} value={name} onChange={e => setName(e.target.value)} maxLength={100} placeholder="이름 (예: 자연바람 아로마 헤어팩)" disabled={!!draft} data-testid="mk-name" />
-        <textarea className={`${inputCls} min-h-[64px]`} value={oneLine} onChange={e => setOneLine(e.target.value)} maxLength={3000} placeholder="한 줄 설명 (예: 두피 쿨링 스파 트리트먼트 1kg, 쿠팡에서 팔아요)" disabled={!!draft} data-testid="mk-oneline" />
+        <AutoTextarea className={inputCls} value={oneLine} onChange={e => setOneLine(e.target.value)} maxLength={3000} placeholder="한 줄 설명 (예: 두피 쿨링 스파 트리트먼트 1kg, 쿠팡에서 팔아요)" disabled={!!draft} data-testid="mk-oneline" />
       </Section>
 
       {/* 2. 더 알려주기 */}
@@ -148,7 +192,18 @@ export default function MarketingNewPage() {
 
       {/* 3. 손님 후기 */}
       <Section no="3" title="손님 후기 (선택)" hint="이름·아이디는 지워주세요. 없는 후기는 만들지 않아요.">
-        <textarea className={`${inputCls} min-h-[96px]`} value={reviewsText} onChange={e => setReviewsText(e.target.value)} placeholder={'한 줄에 후기 하나씩 붙여넣기\n★5| 별점이 있으면 앞에 이렇게'} disabled={!!draft} data-testid="mk-reviews" />
+        <div className="space-y-3" data-testid="mk-review-rows">
+          {reviewRows.map(r => (
+            <ReviewRow key={r.id} row={r} disabled={!!draft} onChange={next => updateRow(r.id, next)} onRemove={() => removeRow(r.id)} />
+          ))}
+        </div>
+        <p className="text-[11px] text-gray-500 dark:text-gray-400 break-keep">후기 하나만 넣어주세요 · 이름·아이디는 지워주세요</p>
+        {!draft && reviewRows.length < MAX_REVIEW_ROWS && (
+          <button type="button" onClick={addRow} data-testid="mk-review-add"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border border-dashed border-gray-300 dark:border-zinc-600 text-gray-600 dark:text-gray-300 hover:border-comic-orange hover:text-comic-orange">
+            <Plus size={13} /> 후기 추가
+          </button>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <input ref={reviewImgRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden"
             onChange={e => { const fs = Array.from(e.target.files || []); setReviewImages(p => [...p, ...fs].slice(0, 3)); e.target.value = ''; }} />
@@ -156,7 +211,7 @@ export default function MarketingNewPage() {
             <ImagePlus size={13} className="inline mr-1" />후기 화면 캡처 ({reviewImages.length}/3)
           </button>
           {reviewImages.length > 0 && !draft && <button type="button" onClick={() => setReviewImages([])} className="text-[11px] text-gray-400 hover:text-red-500">비우기</button>}
-          {!draft && reviewsText.trim() && <span className="text-[11px] text-gray-500 dark:text-gray-400">후기 {parseReviewLines(reviewsText).length}개</span>}
+          {!draft && filledRows.length > 0 && <span className="text-[11px] text-gray-500 dark:text-gray-400" data-testid="mk-review-count">후기 {filledRows.length}개</span>}
         </div>
       </Section>
 
@@ -180,9 +235,9 @@ export default function MarketingNewPage() {
           </div>
           {(draft.notes || []).map((n, i) => <p key={i} className="text-[11px] text-amber-600 dark:text-amber-400">{n}</p>)}
           <label className="block text-xs font-bold text-gray-600 dark:text-gray-300">설명</label>
-          <textarea className={`${inputCls} min-h-[96px]`} value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} />
+          <AutoTextarea className={inputCls} value={edit.description} onChange={e => setEdit({ ...edit, description: e.target.value })} data-testid="mk-filled-description" />
           <label className="block text-xs font-bold text-gray-600 dark:text-gray-300">특징</label>
-          <textarea className={`${inputCls} min-h-[64px]`} value={edit.features} onChange={e => setEdit({ ...edit, features: e.target.value })} placeholder="(선택)" />
+          <AutoTextarea minRows={2} className={inputCls} value={edit.features} onChange={e => setEdit({ ...edit, features: e.target.value })} placeholder="(선택)" />
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-gray-600 dark:text-gray-300">가격대</span>
             {PRICE_TIERS.map(p => (
@@ -198,10 +253,10 @@ export default function MarketingNewPage() {
           <div>
             <p className="text-xs font-bold text-gray-600 dark:text-gray-300 mb-1.5 flex items-center gap-1"><MessageSquareQuote size={13} /> 손님 후기 {edit.reviews.length}개</p>
             {edit.reviews.length === 0 && <p className="text-[11px] text-gray-500 dark:text-gray-400">후기가 없으면 설명만으로 추정해요</p>}
-            <ul className="space-y-1.5 max-h-64 overflow-y-auto">
+            <ul className="space-y-1.5 max-h-[20rem] overflow-y-auto" data-testid="mk-review-list">
               {edit.reviews.map((r, i) => (
                 <li key={i} className="flex items-start gap-2 text-xs text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-zinc-800/60 rounded-lg px-2.5 py-1.5" data-testid="mk-review-item">
-                  <span className="flex-1 min-w-0 break-words">{r.star ? <b className="text-amber-500 mr-1">★{r.star}</b> : null}{r.text}</span>
+                  <span className="flex-1 min-w-0 break-words whitespace-pre-line">{r.star ? <b className="text-amber-500 mr-1" data-testid="mk-review-star">★{r.star}</b> : <span className="text-gray-400 mr-1" data-testid="mk-review-star">☆</span>}{r.text}</span>
                   <button type="button" onClick={() => setEdit({ ...edit, reviews: edit.reviews.filter((_, j) => j !== i) })} className="shrink-0 text-gray-400 hover:text-red-500" aria-label="후기 빼기"><X size={14} /></button>
                 </li>
               ))}

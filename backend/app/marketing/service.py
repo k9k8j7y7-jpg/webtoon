@@ -10,6 +10,8 @@ from sqlalchemy import text
 logger = logging.getLogger(__name__)
 
 REPORT_PURPOSE = "marketing_report"
+HEADLINE_RETRY_PURPOSE = "marketing_headline_retry"
+HEADLINE_MAX_CHARS = 20  # 공백 포함
 INPUT_PURPOSE = "marketing_input"
 REPORT_MAX_TOKENS = 6000
 REPORT_TIMEOUT = 150.0
@@ -19,6 +21,8 @@ MAX_REVIEW_CHARS = 600
 # ── 리뷰 정리·마스킹 ──
 
 _STAR_RE = re.compile(r"^\s*★\s*([1-5])\s*\|\s*")
+_STAR_WORD_RE = re.compile(r"^\s*별점\s*([1-5])\s*점\s*[|:,.\-]?\s*")
+MAX_REVIEW_ROWS = 20
 _NAME_NIM_RE = re.compile(r"[가-힣]{2,4}\s?님")
 _MASKED_ID_RE = re.compile(r"\b[A-Za-z0-9_.]{1,20}\*{2,}[A-Za-z0-9_.*]*")
 _HANDLE_RE = re.compile(r"@[A-Za-z0-9_.]{2,30}")
@@ -38,6 +42,41 @@ def mask_personal(s: str) -> str:
     return s
 
 
+def _norm_review_text(t: str) -> str:
+    """줄 안 공백만 접고 줄바꿈은 보존(205: 한 행 = 후기 하나, 줄바꿈 그대로). 빈 줄 제거."""
+    lines = [" ".join(ln.split()) for ln in str(t or "").splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _strip_star_prefix(t: str) -> tuple[int | None, str]:
+    """호환: 글 앞의 `★5|`·`별점 5점` → (별점, 나머지 글)."""
+    for rx in (_STAR_RE, _STAR_WORD_RE):
+        m = rx.match(t or "")
+        if m:
+            return int(m.group(1)), t[m.end():]
+    return None, t or ""
+
+
+def parse_review_rows(rows) -> list[dict]:
+    """205: 행 방식 입력 [{star, text}] → 행 하나 = 후기 하나. 빈 행 무시, 글 앞 별점 접두는 떼서 별점으로(행 별점이 우선)."""
+    out = []
+    for r in rows or []:
+        if isinstance(r, str):
+            r = {"text": r}
+        if not isinstance(r, dict):
+            continue
+        pstar, body = _strip_star_prefix(str(r.get("text") or "").strip())
+        t = _norm_review_text(body)
+        if not t:
+            continue
+        star = r.get("star")
+        star = star if isinstance(star, int) and 1 <= star <= 5 else pstar
+        out.append({"star": star, "text": mask_personal(t)[:MAX_REVIEW_CHARS]})
+        if len(out) >= MAX_REVIEW_ROWS:
+            break
+    return out
+
+
 def parse_reviews_text(raw: str) -> list[dict]:
     """한 줄 한 후기. `★5|` 접두 → star. 빈 줄 무시, 마스킹, 개수·길이 제한."""
     out = []
@@ -45,11 +84,7 @@ def parse_reviews_text(raw: str) -> list[dict]:
         ln = ln.strip()
         if not ln:
             continue
-        star = None
-        m = _STAR_RE.match(ln)
-        if m:
-            star = int(m.group(1))
-            ln = ln[m.end():]
+        star, ln = _strip_star_prefix(ln)
         t = " ".join(ln.split())
         if t:
             out.append({"star": star, "text": mask_personal(t)[:MAX_REVIEW_CHARS]})
@@ -65,7 +100,7 @@ def clean_review_list(items) -> list[dict]:
             r = {"text": r}
         if not isinstance(r, dict):
             continue
-        t = " ".join(str(r.get("text") or "").split())
+        t = _norm_review_text(r.get("text"))
         if not t:
             continue
         star = r.get("star")
@@ -126,6 +161,7 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
         report = normalize_report(raw, review_count=len(inp.get("reviews") or []), kind=kind,
                                   source_text=source_text)
         report["_meta"] = {**meta, "model": "claude-sonnet-4-6"}
+        await _fix_long_headlines(report, name=name, user_id=user_id)
     except Exception as e:
         logger.error("marketing report %d failed: %s", report_id, e, exc_info=True)
         _finish_failed(report_id, user_id, str(e)[:280])
@@ -148,8 +184,9 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
         rep.error = None
         rep.cost_krw = db.execute(
             text("SELECT COALESCE(SUM(cost_krw), 0) FROM api_calls WHERE user_id = :u "
-                 "AND purpose = :p AND created_at >= :t"),
-            {"u": user_id, "p": REPORT_PURPOSE, "t": started.strftime("%Y-%m-%d %H:%M:%S")},
+                 "AND purpose IN (:p, :p2) AND created_at >= :t"),
+            {"u": user_id, "p": REPORT_PURPOSE, "p2": HEADLINE_RETRY_PURPOSE,
+             "t": started.strftime("%Y-%m-%d %H:%M:%S")},
         ).scalar()
         if packets > 0:
             try:
@@ -169,12 +206,48 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
     return {"report_id": report_id, "status": "done"}
 
 
+async def _fix_long_headlines(report: dict, *, name: str, user_id: int) -> None:
+    """206: 제목이 하나라도 20자(공백 포함) 넘으면 제목 3개만 다시 쓰는 작은 호출 1회. 실패해도 리포트는 그대로."""
+    strats = report.get("strategies") or []
+    if not any(len((s.get("headline") or "").strip()) > HEADLINE_MAX_CHARS for s in strats):
+        return
+    from app.adapters.anthropic_vision import call_claude_json
+    from app.prompts.marketing_report import HEADLINE_RETRY_SYSTEM, build_headline_retry_prompt
+    from app.prompts.ad_banned_words import scrub
+    before = [(s.get("headline") or "").strip() for s in strats]
+    try:
+        got = await call_claude_json(HEADLINE_RETRY_SYSTEM, build_headline_retry_prompt(name, strats),
+                                     purpose=HEADLINE_RETRY_PURPOSE, user_id=user_id, max_tokens=400, timeout=40)
+    except Exception as e:
+        logger.warning("headline retry failed: %s", e)
+        return
+    new = got.get("headlines") if isinstance(got, dict) else None
+    if not isinstance(new, list):
+        return
+    for s, h in zip(strats, new):
+        h, _ = scrub(str(h or "").strip())
+        if h and len(h) <= HEADLINE_MAX_CHARS:
+            s["headline"] = h
+    report.setdefault("_meta", {})["headline_retry"] = {
+        "before": before, "after": [(s.get("headline") or "").strip() for s in strats]}
+
+
 def purge_report(rep) -> None:
     """삭제·탈퇴 파기(208): 입력(설명·특징·사진·URL·추출 본문·후기)과 결과(분석·제시 카드)를 즉시 비움.
-    행은 soft-delete로 남기고 통계용 열(cost_krw·packets_charged·packet_tx_id·created_at·status·name·kind)만 보존."""
+    제품 사진 파일도 저장소에서 삭제(앱이 올린 marketing/{user_id}/ 경로만).
+    행은 soft-delete로 남기고 통계용 열(cost_krw·packets_charged·packet_tx_id·created_at·status·kind)만 보존."""
     now = datetime.utcnow()
+    from sqlalchemy import null
+    photo_url = (rep.input_json or {}).get("photo_url") if isinstance(rep.input_json, dict) else None
+    if photo_url:
+        try:
+            from app.storage import delete_uploaded_file
+            delete_uploaded_file(photo_url, allowed_prefix=f"marketing/{rep.user_id}/")
+        except Exception:
+            logger.warning("marketing report %s photo delete failed", rep.id, exc_info=True)
     rep.input_json = {"purged_at": now.isoformat(timespec="seconds")}
-    rep.report_json = None
+    rep.report_json = null()  # SQL NULL (JSON null 아님)
+    rep.name = "(삭제됨)"     # NOT NULL 열 — 가게·제품 이름도 비움
     rep.error = None
     if rep.deleted_at is None:
         rep.deleted_at = now

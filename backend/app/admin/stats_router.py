@@ -532,6 +532,7 @@ PURPOSE_KO = {
     "analysis": "분석",
     "marketing_report": "마케팅 리포트",
     "marketing_input": "마케팅 리포트 입력 보강",
+    "marketing_headline_retry": "마케팅 리포트 제목 다시 쓰기",
     "review_toon": "손님 후기 웹툰",
     "review_toon_retry": "손님 후기 웹툰(재시도)",
 }
