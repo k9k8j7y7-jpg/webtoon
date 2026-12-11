@@ -5,6 +5,9 @@
 - 206 보강: 예시 카페 업종·복사 금지·20자, 초과 시 제목만 재작성 1회(marketing_headline_retry) — 리포트 10 검증 후 삭제(재작성 발동 안 함)
 - 208 보강: report_json SQL NULL·이름 "(삭제됨)"·사진 파일 삭제(서버는 로컬 저장소 /storage) — 리포트 10·11·12 검증 후 삭제
 - 테스트 데이터 정리: 초안 13·테스트 ep261 삭제
+- 12-11 마감: 삭제된 리포트 3·4·5·6·9 purge_report로 비움(백업 ~/backups/project_t_before_purge_reports_20261211_0428.sql.gz) — 이름 '(삭제됨)'·input_json purged_at만·report_json NULL, status·cost·packets·tx 보존. 리포트 5 잔여 사진 파일 삭제. 제목 재작성 함수 직접 호출 확인(40자→15~18자, api_calls 314 marketing_headline_retry 4원)
+- 저장소: 운영 AWS 키 없음 → **전 트랙 로컬 /storage**(DB 이미지 주소 S3 0건). /storage 1.5G(episodes 1.5G·characters 4.7M·presets 3.3M), 디스크 40G 중 26G 여유(32%). ~/backups 2.9G
+- 백업: DB 매일 19:10 UTC(15개 보관)·storage 매주 토 19:40 UTC tar.gz(2개, 최근 12-05 1.4G) — /storage 포함, 단 같은 디스크(외부 보관 없음)·backup_storage.sh 디스크 % 계산 반대(사용률 68%로 기록, 실제 32%) → 수정 판단 필요
 
 ## (이전) 마케팅 보완1 — 커밋 B 배포·검증 완료(7b462d9) (2026-12-11)
 - 206 프롬프트(제목 손님에게·15자·강요형 금지, 내용 2문장 해요체) — testuser1 리포트 9로 검증 후 삭제. 남은 문제: 카드 1이 예시 제목을 그대로 복사, 카드 3 제목 19자(공백 포함)
