@@ -26,6 +26,7 @@ class Job:
     failed: list = field(default_factory=list)  # 실패한 cut_id 목록
     created_at: str = ""
     owner_id: int | None = None  # (203) 폴링 소유자 확인 — None이면 확인 생략(하위호환)
+    updated_at: str = ""  # (210) 마지막 상태·진행 갱신 — 배포 가드 판단용
 
     def to_dict(self) -> dict:
         return {
@@ -41,14 +42,40 @@ class Job:
 # 인메모리 job 저장소 (MVP)
 _jobs: dict[str, Job] = {}
 
+ACTIVE_STATUSES = ("queued", "processing")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def active_jobs_summary(fresh_sec: int = 600, recent_sec: int = 1800) -> dict:
+    """(210) 배포 가드: 진행 중 job 수.
+    busy = queued/processing 중 10분 안에 갱신됐거나 30분 안에 만들어진 것. stale = 그보다 오래 멈춘 것(막지 않음)."""
+    now = datetime.now(timezone.utc)
+    busy, stale = [], []
+    for j in list(_jobs.values()):
+        if j.status not in ACTIVE_STATUSES:
+            continue
+        try:
+            upd = (now - datetime.fromisoformat(j.updated_at or j.created_at)).total_seconds()
+            age = (now - datetime.fromisoformat(j.created_at)).total_seconds()
+        except (TypeError, ValueError):
+            upd = age = 0
+        item = {"job_id": j.job_id, "status": j.status, "age_sec": int(age), "idle_sec": int(upd),
+                "progress": j.progress}
+        (busy if (upd <= fresh_sec or age <= recent_sec) else stale).append(item)
+    return {"busy": len(busy), "stale": len(stale), "jobs": busy + stale}
+
 
 def create_job(total: int = 0, owner_id: int | None = None) -> Job:
     job_id = f"job_{uuid.uuid4().hex[:12]}"
     job = Job(
         job_id=job_id,
         progress={"done": 0, "total": total},
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=_now(),
         owner_id=owner_id,
+        updated_at=_now(),
     )
     _jobs[job_id] = job
     return job
@@ -63,6 +90,7 @@ def update_job(job_id: str, **kwargs):
     if job:
         for k, v in kwargs.items():
             setattr(job, k, v)
+        job.updated_at = _now()
 
 
 async def run_job_async(job_id: str, coro: Coroutine):
@@ -71,6 +99,7 @@ async def run_job_async(job_id: str, coro: Coroutine):
     if not job:
         return
     job.status = "processing"
+    job.updated_at = _now()
     try:
         result = await coro
         job.result = result
@@ -83,6 +112,8 @@ async def run_job_async(job_id: str, coro: Coroutine):
         logger.error("Job %s failed: %s", job_id, e, exc_info=True)
         job.error = str(e)
         job.status = "failed"
+    finally:
+        job.updated_at = _now()
 
 
 def run_job_in_background(background_tasks: BackgroundTasks, job_id: str, coro: Coroutine):

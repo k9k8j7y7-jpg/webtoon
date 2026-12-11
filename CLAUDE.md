@@ -143,7 +143,7 @@ WEBTOON/
 - **DB 마이그레이션:** `stepN.sql`+`stepN_down.sql` 쌍. 리허설 `project_t_test`에서만. mysqldump 백업+승인 필수
 - **마이그레이션 리허설:** 운영 DB 절대 금지. `project_t_test` 없으면 먼저 생성
 - **배포 전:** 진행 중 생성·모션·릴스 작업 확인(완료 후 배포). 재시작은 진행 작업 끊김+인메모리 job 소실
-- **배포 = `scripts/deploy.sh <backend/파일…> [--frontend]`** (scp → `systemctl restart ezitoon-api` → health JSON). 서버는 systemd `ezitoon-api`(127.0.0.1:8000, workers 1, enable), **`--reload`·nohup 기동 금지**. health = 외부 `https://ssagda.com/WEBTOON/health`·내부 `http://127.0.0.1:8000/health`, `-f`만 말고 `"status":"ok"` grep(SPA fallback이 200 HTML). `.env` 변경 시 `scripts/deploy.sh --restart-only`. 로그 `journalctl -u ezitoon-api`(SystemMaxUse=500M). 롤백 명령 `~/backups/uvicorn_prev_cmd.txt`
+- **배포 = `scripts/deploy.sh <backend/파일…> [--frontend]`** (scp → `systemctl restart ezitoon-api` → health JSON). 서버는 systemd `ezitoon-api`(127.0.0.1:8000, workers 1, enable), **`--reload`·nohup 기동 금지**. health = 외부 `https://ssagda.com/WEBTOON/health`·내부 `http://127.0.0.1:8000/health`, `-f`만 말고 `"status":"ok"` grep(SPA fallback이 200 HTML). `.env` 변경 시 `scripts/deploy.sh --restart-only`. 대기 가드 = 서버 내부 `/internal/active-jobs`(인메모리 job)+marketing_reports 진행, 외부 연결 수는 참고만. `--check-only`로 가드만 확인. 로그 `journalctl -u ezitoon-api`(SystemMaxUse=500M). 롤백 명령 `~/backups/uvicorn_prev_cmd.txt`
 - **백엔드 배포 게이트:** deploy.sh 전 변경 파일 `python -m pyflakes` 0 오류 + 배포 직후 건드린 엔드포인트 1회 호출 결과를 보고에 포함(12-07 ref-brief `_json` 지역 import로 500 1분)
 - **더티 트리 = 배포 중단, `--allow-dirty` 금지:** 원인이 docs면 먼저 커밋, 아니면 stash/정리 후 배포(12-10 지시서 미커밋 상태로 --allow-dirty 배포 3회)
 - **dev 서버:** 백그라운드 기동+curl 폴링. 재시작은 묻지 않고 수행
@@ -157,7 +157,7 @@ WEBTOON/
 - **구독·알림:** `notify()` 단일 진입점. BackgroundTasks에서 `send_push()` 직접 호출. WebAPK 자동 재구독
 - **문의:** 1:1 열람. 관리자 API POST 통일. `<select>` 명시 색상(dark 상속 금지)
 - **아이디어 단락:** `target_section`+`direction`→단락 모드(0패킷). 칩 `flex-wrap`(가로 스크롤 금지)
-- **내 마케팅(리포트·후기 웹툰):** 플래그 판정 `app/marketing/flags.py` 단일(관리자+`FEATURE_MARKETING_USERS` 기본 "1,6"=testuser1·u6, 미허용 404). **손님 후기 원문·캡처를 git에 커밋 금지**(scratch/·테스트 픽스처 포함 — 예시는 지어낸 문장으로). 저장 전 `mask_personal()`(이름+님·아이디) 필수, 리포트 삭제 시 리뷰 비움. 후기 웹툰 note `REVIEW_NOTE`("실제 고객 후기를 바탕으로 재구성했어요") **코드 고정·삭제 불가**(프론트·story/router·prompts 3곳 동일 문자열). **리뷰·입력에 없는 효능·수치·후기·평점 생성 금지**, 인용은 원문만, 광고 금지어는 `prompts/ad_banned_words.py`(`scrub`·`find`)로 대체+"바꾼 말" 표시. 원가 purpose = `marketing_input`·`marketing_report`·`review_toon`·`review_toon_retry`(재시도는 일 5회에 안 셈)
+- **내 마케팅(리포트·후기 웹툰):** 플래그 판정 `app/marketing/flags.py` 단일(관리자+`FEATURE_MARKETING_USERS` 기본 "1,6"=testuser1·u6, 미허용 404). **손님 후기 원문·캡처를 git에 커밋 금지**(scratch/·테스트 픽스처 포함 — 예시는 지어낸 문장으로). 저장 전 `mask_personal()`(이름+님·아이디) 필수, 리포트 삭제 = `purge_report()`(입력·결과 즉시 비움, 비용·패킷 열만 보존). 탈퇴 경로 생기면 같은 함수 적용. 후기 웹툰 note `REVIEW_NOTE`("실제 고객 후기를 바탕으로 재구성했어요") **코드 고정·삭제 불가**(프론트·story/router·prompts 3곳 동일 문자열). **리뷰·입력에 없는 효능·수치·후기·평점 생성 금지**, 인용은 원문만, 광고 금지어는 `prompts/ad_banned_words.py`(`scrub`·`find`)로 대체+"바꾼 말" 표시. 원가 purpose = `marketing_input`·`marketing_report`·`review_toon`·`review_toon_retry`(재시도는 일 5회에 안 셈)
 
 ### 작업 환경
 - **Antigravity 협업:** 프론트 작업은 Antigravity, 배포·커밋은 Claude Code. ahead 0 필수

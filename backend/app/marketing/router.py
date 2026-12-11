@@ -5,7 +5,7 @@ POST   /marketing/reports/{id}/run             분석 job (첫 리포트 0, 이�
 GET    /marketing/reports                      목록
 GET    /marketing/reports/{id}                 상세
 GET    /marketing/reports/{id}/status          상태(DB 기준 — 재시작에도 유지)
-DELETE /marketing/reports/{id}                 soft 삭제(리뷰 원문 함께 비움)
+DELETE /marketing/reports/{id}                 soft 삭제 + 입력·결과 즉시 비움(purge_report)
 POST   /marketing/reports/{id}/strategies/{i}/start  제시 → 새 작품 + 브리프 프리필
 POST   /marketing/reports/{id}/review-toons/{i}/start  후기 카드 → 후기 4컷(무료·일 5회) → 새 인스타툰
 """
@@ -331,13 +331,8 @@ def report_status(report_id: int, db: Session = Depends(get_db), current_user: U
 @router.delete("/reports/{report_id}")
 def delete_report(report_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     rep = _get_report(db, report_id, current_user)
-    inp = dict(rep.input_json or {})
-    # 리뷰 원문은 삭제 시 함께 지움 (개인정보)
-    inp["reviews"] = []
-    if isinstance(inp.get("filled"), dict):
-        inp["filled"] = {**inp["filled"], "reviews": []}
-    rep.input_json = inp
-    rep.deleted_at = datetime.utcnow()
+    # 후기·설명·사진·URL 본문·분석 결과·제시 카드 즉시 비움 (208, 개인정보)
+    svc.purge_report(rep)
     db.commit()
     return {"deleted": True}
 

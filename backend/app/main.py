@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 # app.* 로거(push/service 등 BackgroundTasks)가 uvicorn 로그에 출력되도록 핸들러 설정
@@ -97,6 +97,17 @@ app.include_router(marketing_router, prefix=settings.API_V1_PREFIX)
 
 import os
 from app.storage import LOCAL_STORAGE_DIR
+
+
+@app.get("/internal/active-jobs", include_in_schema=False)
+def internal_active_jobs(request: Request):
+    """(210) 배포 가드 전용 — 서버 안에서 127.0.0.1로 직접 부를 때만. Apache 경유(X-Forwarded-*)는 404."""
+    from app.jobs import active_jobs_summary
+    host = request.client.host if request.client else ""
+    forwarded = any(h in request.headers for h in ("x-forwarded-for", "x-forwarded-host", "x-real-ip"))
+    if host not in ("127.0.0.1", "::1") or forwarded:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return active_jobs_summary()
 
 
 @app.get("/health")

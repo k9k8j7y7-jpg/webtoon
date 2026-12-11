@@ -135,6 +135,14 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
     try:
         from app.packets.service import charge_packets
         rep = db.query(MarketingReport).filter(MarketingReport.id == report_id).first()
+        if rep is None or rep.deleted_at is not None:
+            # 분석 중 삭제됨(208): 결과를 다시 써넣지 않고 차감·알림 없음
+            if rep is not None:
+                rep.status = "failed"
+                rep.error = "분석 중 삭제됨"
+                db.commit()
+            logger.info("marketing report %d deleted during run — result discarded", report_id)
+            return {"report_id": report_id, "status": "deleted"}
         rep.report_json = report
         rep.status = "done"
         rep.error = None
@@ -159,6 +167,17 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
     _push(user_id, report_id, ok=True)
     logger.info("marketing report %d done user=%d packets=%d", report_id, user_id, packets)
     return {"report_id": report_id, "status": "done"}
+
+
+def purge_report(rep) -> None:
+    """삭제·탈퇴 파기(208): 입력(설명·특징·사진·URL·추출 본문·후기)과 결과(분석·제시 카드)를 즉시 비움.
+    행은 soft-delete로 남기고 통계용 열(cost_krw·packets_charged·packet_tx_id·created_at·status·name·kind)만 보존."""
+    now = datetime.utcnow()
+    rep.input_json = {"purged_at": now.isoformat(timespec="seconds")}
+    rep.report_json = None
+    rep.error = None
+    if rep.deleted_at is None:
+        rep.deleted_at = now
 
 
 def _finish_failed(report_id: int, user_id: int, err: str):
