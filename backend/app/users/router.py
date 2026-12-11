@@ -30,16 +30,17 @@ def _me_dict(user: User) -> dict:
         "nickname": user.nickname,
         "bio": user.bio,
         "avatar": user.avatar_path,
-        # 기능 플래그 (마케팅 리포트 — 커밋 4에서 정리)
+        # 기능 플래그 (app/marketing/flags.py)
         "features": {"marketing": _marketing_allowed(user)},
     }
 
 
 def _marketing_allowed(user: User) -> bool:
     try:
-        from app.marketing.router import _allowed
-        return bool(_allowed(user))
+        from app.marketing.flags import marketing_allowed
+        return bool(marketing_allowed(user))
     except Exception:
+        logger.warning("marketing flag check failed", exc_info=True)
         return False
 
 

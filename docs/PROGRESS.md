@@ -1,6 +1,13 @@
 # 진행 상태 추적
 
-## 현재: 내 마케팅 커밋 3(손님 후기로 시작하기) 배포·검증 완료 → 커밋 4(플래그·문서) 대기 (2026-12-10)
+## 현재: 내 마케팅 커밋 4(플래그·문서) (2026-12-11)
+- 플래그 판정 `app/marketing/flags.py` 단일(관리자 + `FEATURE_MARKETING_USERS` 기본 "1,6"=testuser1·u6). 운영 .env에 키 없음(기본값 사용) 확인
+- 관리자 돈 탭 "용도별" 표: 백엔드 최상위 `by_purpose` 신설(api_calls purpose별 건수·원가, 마케팅 리포트 패킷) — 기존엔 프론트가 읽는 필드가 없어 표 미표시였음
+- deploy.sh 대기 검사: Anthropic 잔류 연결 제외 + 마케팅 리포트 queued/running(10분 내) DB 확인
+- 문서: `docs/개인정보처리방침-추가안-마케팅.md`(미적용·도도 확인 대기), 원가-트랙별 "내 마케팅" 실측, CLAUDE.md 마케팅 규칙
+- 확인 대기: 개인정보 추가안 3개 질문, ep256 보존(도도 확인 후 삭제 판단), docs/조사-마케팅리포트.md에 후기 인용 커밋돼 있음(처리 판단)
+
+## (이전) 내 마케팅 커밋 3(손님 후기로 시작하기) 배포·검증 완료 (2026-12-10)
 - 5ea99f8·f5e0ed6: prompts/review_toon.py, POST /ad/review-toon(무료·일 5회)·GET remaining, POST /marketing/reports/{id}/review-toons/{i}/start, idea_brief.origin=review·review_toon·scene_outline, note 고정(selection 저장 시 강제), 대본 beats 순서(instatoon_ad+origin=review만), 브리프 후기 카드·리포트 후기 카드·HowMadeCard "시작"
 - 운영 테스트 데이터: testuser1 ep256(후기 인스타툰, 대본 4컷까지) 보존 — 커밋 4 확인 후 삭제 판단. testuser1 오늘 review_toon 5/5 소진(429 확인)
 - 남은 확인: 응답 remaining_today 스냅샷 수정(f5e0ed6)은 내일 한도 초기화 후 1회 확인

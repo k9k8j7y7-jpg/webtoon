@@ -19,8 +19,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth.deps import get_current_user
-from app.config import get_settings
 from app.database import get_db
+from app.marketing.flags import marketing_allowed, require_marketing
 from app.marketing.models import MarketingReport
 from app.marketing import service as svc
 from app.users.models import User
@@ -38,18 +38,14 @@ _MOOD_MAP = {"emotion": "emotional", "realistic": "photo_real", "premium": "prem
              "webtoon": "webtoon", "humor": "humor"}
 
 
-# ── 접근 (기능 플래그 — 커밋 4에서 설정으로 정리) ──
+# ── 접근 (기능 플래그 — app/marketing/flags.py 단일 진입점) ──
 
 def _allowed(user: User) -> bool:
-    if getattr(user, "is_admin", False):
-        return True
-    ids = str(getattr(get_settings(), "FEATURE_MARKETING_USERS", "1,6") or "")
-    return str(user.id) in {x.strip() for x in ids.split(",") if x.strip()}
+    return marketing_allowed(user)
 
 
 def _require_feature(user: User):
-    if not _allowed(user):
-        raise HTTPException(status_code=404, detail="Not Found")
+    require_marketing(user)
 
 
 def _get_report(db: Session, report_id: int, user: User) -> MarketingReport:

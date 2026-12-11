@@ -210,8 +210,8 @@ async def generate_review_toon(user_id: int, *, review_text: str = "", image: tu
 
 
 def _require_marketing(user: User):
-    from app.marketing.router import _require_feature
-    _require_feature(user)
+    from app.marketing.flags import require_marketing
+    require_marketing(user)
 
 
 @router.get("/review-toon/remaining")

@@ -1432,10 +1432,10 @@ function MoneySubTab() {
                   </thead>
                   <tbody>
                     {data.by_purpose.map(r => (
-                      <tr key={r.purpose} className="border-b border-white/5 hover:bg-white/[0.02]">
+                      <tr key={r.purpose_key ?? r.purpose} className="border-b border-white/5 hover:bg-white/[0.02]" data-testid={`money-purpose-${r.purpose_key ?? r.purpose}`}>
                         <td className="px-4 py-2 text-white">{r.purpose}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.count?.toLocaleString()}</td>
-                        <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.packets?.toLocaleString()}</td>
+                        <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.packets == null ? '—' : r.packets.toLocaleString()}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{krw(r.cost_krw)}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{krw(r.per_packet_cost_krw)}</td>
                       </tr>

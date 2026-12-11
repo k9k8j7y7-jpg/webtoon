@@ -244,6 +244,43 @@ def stats_money(
         log.exception("stats_money: cost query failed")
         result["cost"] = {"error": str(e)}
 
+    # ── 용도별 표 (api_calls purpose 그대로 분리 — review_toon / review_toon_retry / marketing_report 각 행) ──
+    try:
+        ac_from2 = from_date if from_date and from_date >= RECORDING_STARTED else RECORDING_STARTED
+        rows = db.execute(
+            text(
+                f"SELECT COALESCE(ac.purpose, '(없음)'), COUNT(*), COALESCE(SUM(ac.cost_krw), 0) "
+                f"FROM api_calls ac WHERE {_where_created('ac', ac_from2)} "
+                f"GROUP BY ac.purpose ORDER BY SUM(ac.cost_krw) DESC"
+            ), _params(ac_from2)
+        ).fetchall()
+        # 패킷: 이 표에서 알 수 있는 것만 — 마케팅 리포트(marketing_reports.packets_charged), 후기 웹툰(무료=0)
+        mk_packets = None
+        try:
+            mk_packets = int(_safe(db.execute(
+                text(f"SELECT COALESCE(SUM(mr.packets_charged), 0) FROM marketing_reports mr "
+                     f"WHERE mr.status = 'done' AND {_where_created('mr', ac_from2)}"), _params(ac_from2)
+            ).scalar()))
+        except Exception:
+            log.warning("stats_money: marketing packets query failed", exc_info=True)
+        known_packets = {"marketing_report": mk_packets, REVIEW_TOON: 0, REVIEW_TOON + "_retry": 0}
+        by_purpose = []
+        for key, cnt, krw_sum in rows:
+            pk = known_packets.get(key)
+            cost_krw = int(_safe(krw_sum))
+            by_purpose.append({
+                "purpose": PURPOSE_KO.get(key, key),
+                "purpose_key": key,
+                "count": cnt,
+                "packets": pk,
+                "cost_krw": cost_krw,
+                "per_packet_cost_krw": round(cost_krw / pk, 1) if pk else None,
+            })
+        result["by_purpose"] = by_purpose
+    except Exception:
+        log.exception("stats_money: by_purpose query failed")
+        result["by_purpose"] = []
+
     # ── derived metrics ──
     try:
         packets_used = result.get("packets", {}).get("used", 0)
@@ -280,7 +317,7 @@ def stats_money(
         result["margin_pct"] = margin
         if margin_note:
             result["margin_note"] = margin_note
-    except Exception as e:
+    except Exception:
         log.exception("stats_money: derived metrics failed")
         result["per_packet_cost_krw"] = 0
         result["avg_sell_price_krw"] = 0
@@ -342,7 +379,7 @@ def stats_money(
             }
             for d in all_dates
         ]
-    except Exception as e:
+    except Exception:
         log.exception("stats_money: daily query failed")
         result["daily"] = []
 
@@ -372,7 +409,7 @@ def stats_people(
         ).scalar() or 0
         result["total_users"] = total
         result["period_signups"] = signups
-    except Exception as e:
+    except Exception:
         log.exception("stats_people: users query failed")
         total = 0
         result["total_users"] = 0
@@ -385,7 +422,7 @@ def stats_people(
             text(f"SELECT COUNT(DISTINCT gl.user_id) FROM generation_logs gl WHERE {wh_gl}"), p
         ).scalar() or 0
         result["active_users"] = active
-    except Exception as e:
+    except Exception:
         log.exception("stats_people: active query failed")
         result["active_users"] = 0
 
@@ -396,7 +433,7 @@ def stats_people(
         ).scalar() or 0
         result["paid_conversion_rate"] = round(paying / total * 100, 1) if total > 0 else 0
         result["paying_users"] = paying
-    except Exception as e:
+    except Exception:
         log.exception("stats_people: conversion query failed")
         result["paid_conversion_rate"] = 0
 
@@ -419,7 +456,7 @@ def stats_people(
         result["welcome_only_churn_rate"] = round(welcome_churned / welcome_total * 100, 1) if welcome_total > 0 else 0
         result["welcome_churned"] = welcome_churned
         result["welcome_total"] = welcome_total
-    except Exception as e:
+    except Exception:
         log.exception("stats_people: welcome_only query failed")
         result["welcome_only_churn_rate"] = 0
 
@@ -456,7 +493,7 @@ def stats_people(
             }
             for r in top_rows
         ]
-    except Exception as e:
+    except Exception:
         log.exception("stats_people: top_users query failed")
         result["top_users"] = []
 
@@ -473,7 +510,7 @@ def stats_people(
         result["daily_signups"] = [
             {"date": str(r[0]), "count": r[1]} for r in daily
         ]
-    except Exception as e:
+    except Exception:
         log.exception("stats_people: daily_signups query failed")
         result["daily_signups"] = []
 
@@ -493,7 +530,12 @@ PURPOSE_KO = {
     "location": "장소",
     "check": "점검",
     "analysis": "분석",
+    "marketing_report": "마케팅 리포트",
+    "marketing_input": "마케팅 리포트 입력 보강",
+    "review_toon": "손님 후기 웹툰",
+    "review_toon_retry": "손님 후기 웹툰(재시도)",
 }
+REVIEW_TOON = "review_toon"
 
 
 @router.get("/quality")
@@ -566,7 +608,7 @@ def stats_quality(
             for r in rows
         ]
         result["failure_note"] = "11-19 기록 이후"
-    except Exception as e:
+    except Exception:
         log.exception("stats_quality: by_purpose query failed")
         result["by_purpose"] = []
 
@@ -589,7 +631,7 @@ def stats_quality(
             "success": m_ok,
             "success_rate": round(m_ok / m_total * 100, 1) if m_total > 0 else None,
         }
-    except Exception as e:
+    except Exception:
         log.exception("stats_quality: motion query failed")
         result["motion"] = {"total": 0, "success": 0, "success_rate": None}
 
@@ -613,7 +655,7 @@ def stats_quality(
             "warned": dp_warned,
             "rate": round(dp_warned / dp_total * 100, 1) if dp_total > 0 else 0,
         }
-    except Exception as e:
+    except Exception:
         log.exception("stats_quality: detail_warnings query failed")
         result["detail_warnings"] = {"total": 0, "warned": 0, "rate": 0}
 
@@ -629,7 +671,7 @@ def stats_quality(
         ).fetchone()
         result["copy_report_count"] = refund_row[0] or 0
         result["refunded_packets"] = int(_safe(refund_row[1]))
-    except Exception as e:
+    except Exception:
         log.exception("stats_quality: copy_reports query failed")
         result["copy_report_count"] = 0
         result["refunded_packets"] = 0
@@ -648,7 +690,7 @@ def stats_quality(
         avg_ms = round(float(_safe(avg_row[0]))) if avg_row and avg_row[0] else 0
         result["avg_generation_sec"] = round(avg_ms / 1000, 1) if avg_ms > 0 else 0
         result["avg_generation_note"] = "11-19 기록 이후"
-    except Exception as e:
+    except Exception:
         log.exception("stats_quality: avg_generation_time failed")
         result["avg_generation_sec"] = 0
         result["avg_generation_note"] = "11-19 기록 이후"

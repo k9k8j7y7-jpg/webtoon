@@ -51,9 +51,35 @@ for f in "${FILES[@]}"; do
   esac
 done
 
-# 1) 진행 중 작업 확인
-BUSY=$("${SSH[@]}" 'P=$(systemctl show -p MainPID --value ezitoon-api); ss -tnp state established 2>/dev/null | grep "pid=$P," | grep -c ":443 " || true')
-echo "진행 중 외부 API 연결: $BUSY"
+# 1) 진행 중 작업 확인 — 상대 포트 443 연결만 셈.
+#    Anthropic(api.anthropic.com·160.79.104.0/23·2607:6bc0::/48)은 httpx keep-alive 잔류 연결이 남아 오탐(12-10·12-11 07:44) → 제외.
+#    대신 마케팅 리포트 job은 DB(읽기 전용 SELECT)로 확인: 10분 안에 갱신된 queued/running 있으면 BUSY.
+#    (재시작으로 끊긴 리포트는 running에 멈춤·복구 로직 없음. 후기 웹툰 동기 호출 ~20초는 이 검사로 못 막음)
+CONN=$("${SSH[@]}" 'bash -s' <<'EOS'
+cd /home/bitnami/project-t/backend && venv/bin/python3 - <<'PY' 2>/dev/null | grep '^MKT ' | while read -r _ n; do [ "$n" != "0" ] && echo "BUSY marketing_report x$n"; done
+from sqlalchemy import text
+from app.database import SessionLocal
+db = SessionLocal()
+try:
+    n = db.execute(text("SELECT COUNT(*) FROM marketing_reports WHERE status IN ('queued','running') "
+                        "AND updated_at > NOW() - INTERVAL 10 MINUTE")).scalar()
+    print("MKT", int(n or 0))
+finally:
+    db.close()
+PY
+P=$(systemctl show -p MainPID --value ezitoon-api)
+AIPS=$(getent ahosts api.anthropic.com 2>/dev/null | awk '{print $1}' | sort -u)
+ss -tnp state established 2>/dev/null | grep "pid=$P," | awk '{print $4}' | grep ':443$' | while read -r peer; do
+  ip=${peer%:*}; ip=${ip#[}; ip=${ip%]}; ip=${ip#::ffff:}
+  case "$ip" in 160.79.104.*|160.79.105.*|2607:6bc0:*) echo "ANTHROPIC $ip"; continue ;; esac
+  if [ -n "$AIPS" ] && printf '%s\n' "$AIPS" | grep -qxF "$ip"; then echo "ANTHROPIC $ip"; else echo "BUSY $ip"; fi
+done
+EOS
+)
+BUSY=$(printf '%s\n' "$CONN" | grep -c '^BUSY' || true)
+ANTH=$(printf '%s\n' "$CONN" | grep -c '^ANTHROPIC' || true)
+echo "진행 중 외부 API 연결: $BUSY (Anthropic 잔류 제외 $ANTH)"
+[ "$BUSY" != "0" ] && printf '%s\n' "$CONN" | grep '^BUSY'
 if [ "$BUSY" != "0" ] && [ "${FORCE:-0}" != "1" ]; then
   echo "ABORT: 생성 작업 진행 중으로 보임. 끝난 뒤 다시 실행(무시하려면 FORCE=1)"; exit 2
 fi
