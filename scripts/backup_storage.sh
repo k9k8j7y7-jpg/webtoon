@@ -12,9 +12,16 @@ OUT="$BACKUP_DIR/storage_${DATE}.tar.gz"
 
 log_msg() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG"; }
 
-# 디스크 여유 확인
-AVAIL_PCT=$(df /home/bitnami --output=pcent | tail -1 | tr -d ' %')
-USED_PCT=$((100 - AVAIL_PCT))
+# 디스크 사용률 확인 — df pcent = 사용률(Use%). 여유율이 아님
+USED_PCT=$(df /home/bitnami --output=pcent | tail -1 | tr -d ' %')
+
+# --check: 숫자만 출력하고 종료(백업·로그 없음)
+if [ "${1:-}" = "--check" ]; then
+    if [ "$USED_PCT" -ge 80 ]; then ACTION="SKIP"; else ACTION="RUN"; fi
+    echo "disk ${USED_PCT}% used → ${ACTION} (threshold 80%)"
+    exit 0
+fi
+
 if [ "$USED_PCT" -ge 80 ]; then
     log_msg "Storage backup SKIPPED: disk ${USED_PCT}% used (>= 80%)"
     exit 0
