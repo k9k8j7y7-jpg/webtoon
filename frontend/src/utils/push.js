@@ -167,13 +167,14 @@ export async function unsubscribePush() {
 
 // 로그아웃 시 이 기기 구독 삭제(서버+브라우저) — 토큰을 지우기 전에 await할 것(DELETE에 인증 필요)
 // ready 대기 없이 getRegistration으로 바로 확인, 전체 3초 제한(로그아웃이 막히지 않게)
-export async function unsubscribeOnLogout() {
+export async function unsubscribeOnLogout({ skipServer = false } = {}) {
   if (!pushSupported()) return;
   const work = (async () => {
     const reg = await navigator.serviceWorker.getRegistration(BASE);
     const sub = await reg?.pushManager.getSubscription();
     if (!sub) return;
-    await api.delete('/push/subscribe', { data: { endpoint: sub.endpoint } }).catch(() => {});
+    // 탈퇴 직후엔 토큰이 401 → 인터셉터가 /login으로 새로고침하므로 서버 호출 생략
+    if (!skipServer) await api.delete('/push/subscribe', { data: { endpoint: sub.endpoint } }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
     syncedEndpoint = null;
     clearPushFlag();

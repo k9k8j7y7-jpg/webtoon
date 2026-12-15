@@ -34,6 +34,7 @@ _MAX_IMAGE_BYTES = 8 * 1024 * 1024
 _ALLOWED_MIMES = {"image/jpeg", "image/png", "image/webp"}
 _TRACK_PURPOSE = {"onecut": "onecut_ad", "instatoon": "instatoon_ad",
                   "series": "brand_series", "detail": "detail_page"}
+_PURPOSE_TRACK = {v: k for k, v in _TRACK_PURPOSE.items()}
 _MOOD_MAP = {"emotion": "emotional", "realistic": "photo_real", "premium": "premium",
              "webtoon": "webtoon", "humor": "humor"}
 
@@ -318,14 +319,28 @@ def list_reports(db: Session = Depends(get_db), current_user: User = Depends(get
 def get_report(report_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     rep = _get_report(db, report_id, current_user)
     inp = rep.input_json or {}
+    links = svc.linked_episodes(db, current_user.id, rep.id)
+    # (211) 제시 카드별 만든 작품 — 응답에만 붙임(report_json 저장값은 그대로)
+    report = rep.report_json
+    if isinstance(report, dict) and isinstance(report.get("strategies"), list):
+        report = dict(report)
+        report["strategies"] = [
+            {**s, "episodes": [
+                {"id": l["episode_id"], "project_id": l["project_id"], "title": l["title"],
+                 "track": _PURPOSE_TRACK.get(l["purpose"] or "", ""), "purpose": l["purpose"],
+                 "step": l["current_gate"], "status": "completed" if l["completed"] else "in_progress",
+                 "thumb": l["thumbnail_url"]}
+                for l in links if l["strategy_index"] == i]} if isinstance(s, dict) else s
+            for i, s in enumerate(report["strategies"])
+        ]
     return {
         "id": rep.id, "name": rep.name, "kind": rep.kind, "status": rep.status, "error": rep.error,
         "input": {k: inp.get(k) for k in ("description", "url", "photo_url", "channels", "reviews",
                                           "review_source", "sources", "notes", "filled")},
-        "report": rep.report_json,
+        "report": report,
         "packets_charged": rep.packets_charged,
         "created_at": rep.created_at.isoformat() if rep.created_at else None,
-        "links": svc.linked_episodes(db, current_user.id, rep.id),
+        "links": links,
         "next_run_packets": svc.packets_for_run(db, current_user.id),
     }
 

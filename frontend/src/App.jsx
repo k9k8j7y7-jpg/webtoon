@@ -27,6 +27,7 @@ import InquiryListPage from './pages/InquiryListPage';
 import InquiryNewPage from './pages/InquiryNewPage';
 import InquiryDetailPage from './pages/InquiryDetailPage';
 import SettingsPage from './pages/SettingsPage';
+import WithdrawPage from './pages/WithdrawPage';
 import AuthorPage from './pages/AuthorPage';
 import SubscriptionsPage from './pages/SubscriptionsPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -94,6 +95,7 @@ function AppRoutes() {
         <Route path="/marketing/new" element={<MarketingNewPage />} />
         <Route path="/marketing/:reportId" element={<MarketingReportPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/withdraw" element={<WithdrawPage />} />
         <Route path="/inquiries" element={<InquiryListPage />} />
         <Route path="/inquiries/new" element={<InquiryNewPage />} />
         <Route path="/inquiries/:inquiryId" element={<InquiryDetailPage />} />

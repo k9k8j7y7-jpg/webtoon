@@ -301,10 +301,13 @@ def linked_episodes(db, user_id: int, report_id: int) -> list[dict]:
         text(
             "SELECT e.id, e.project_id, e.title, "
             "  JSON_VALUE(e.gate_status, '$.idea_brief.marketing.strategy_index') AS si, "
-            "  JSON_VALUE(e.gate_status, '$.gates.\"5_review\".status') AS g5 "
+            "  JSON_VALUE(e.gate_status, '$.gates.\"5_review\".status') AS g5, "
+            "  JSON_VALUE(e.gate_status, '$.purpose') AS purpose, "
+            "  JSON_VALUE(e.gate_status, '$.current_gate') AS cg "
             "FROM episodes e JOIN projects p ON p.id = e.project_id "
             "WHERE p.user_id = :u AND e.deleted_at IS NULL AND p.deleted_at IS NULL "
-            "  AND JSON_VALUE(e.gate_status, '$.idea_brief.marketing.report_id') = :r"
+            "  AND JSON_VALUE(e.gate_status, '$.idea_brief.marketing.report_id') = :r "
+            "ORDER BY e.id"
         ),
         {"u": user_id, "r": str(report_id)},
     ).fetchall()
@@ -312,7 +315,10 @@ def linked_episodes(db, user_id: int, report_id: int) -> list[dict]:
     return [{"episode_id": r[0], "project_id": r[1], "title": r[2],
              "strategy_index": int(r[3]) if r[3] is not None else None,
              "completed": r[4] == "approved",
-             "thumbnail_url": first_cut_image(db, r[0])} for r in rows]
+             "thumbnail_url": first_cut_image(db, r[0]),
+             # (211) 칩 표시용 — 단계 이름은 프론트 StepHeader getSteps(purpose)가 단일 소스
+             "purpose": r[5], "current_gate": int(r[6]) if r[6] is not None else 1}
+            for r in rows]
 
 
 def dumps(o) -> str:

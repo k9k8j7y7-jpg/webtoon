@@ -126,6 +126,14 @@ export default function SettingsPage() {
         </p>
         <p className="mt-1 text-[11px] text-gray-400">로그인 계정 이름·이메일은 다른 사람에게 보이지 않아요.</p>
       </section>
+
+      {/* (214-B) 눈에 띄지 않게 — 빨강 아님 */}
+      <div className="text-right pt-2 pb-4">
+        <Link to="/settings/withdraw" data-testid="withdraw-link"
+          className="text-xs text-gray-400 dark:text-gray-500 underline underline-offset-2 hover:text-gray-600 dark:hover:text-gray-300">
+          회원 탈퇴
+        </Link>
+      </div>
     </div>
   );
 }

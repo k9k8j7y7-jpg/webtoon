@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     # App
     APP_NAME: str = "EziToon"
     DEBUG: bool = False
+    # SQLAlchemy SQL 문장 로그 — 기본 끔. 개발 PC .env에만 SQL_ECHO=true (운영 금지: 파라미터에 이메일 등 개인정보·journald 용량)
+    SQL_ECHO: bool = False
     SECRET_KEY: str = "change-me-in-production"
     API_V1_PREFIX: str = "/api/v1"
 

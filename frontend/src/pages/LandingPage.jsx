@@ -6,6 +6,7 @@ import BrandLogo from '../components/BrandLogo';
 import MobileDrawer from '../components/MobileDrawer';
 import AuthorLink from '../components/AuthorLink';
 import NotificationBell from '../components/NotificationBell';
+import WithdrawnToast from '../components/WithdrawnToast';
 import useHeaderCounts from '../hooks/useHeaderCounts';
 import { useAuth } from '../contexts/AuthContext';
 import { CATEGORY_LABELS } from '../utils/resolveUrl';
@@ -182,6 +183,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#0A0F1D] text-white selection:bg-cyan-500/30 overflow-x-hidden" style={{ fontFamily: "'Noto Sans KR', sans-serif" }}>
+      <WithdrawnToast />
       {/* 1. Header */}
       <header className={`fixed top-0 w-full z-50 transition-all duration-300 ${scrolled ? 'bg-[#0A0F1D]/80 backdrop-blur-md border-b border-white/10 shadow-lg shadow-black/20' : 'bg-transparent'}`}>
         <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">

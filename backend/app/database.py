@@ -10,7 +10,7 @@ engine = create_engine(
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
-    echo=settings.DEBUG,
+    echo=settings.SQL_ECHO,  # DEBUG와 분리 — 운영 .env의 DEBUG=true가 SQL 로그를 켜던 문제
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

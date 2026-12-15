@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, ChevronDown, ChevronUp, ThumbsUp, ThumbsDown, Compass, MapPin, RefreshCw, Trash2, MessageSquareQuote, Sparkles, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Loader2, ChevronDown, ChevronUp, ThumbsUp, ThumbsDown, Compass, MapPin, RefreshCw, Trash2, MessageSquareQuote, Sparkles, AlertTriangle, Image as ImageIcon, LayoutGrid, BookOpen, FileText } from 'lucide-react';
+import { getSteps, gateToStepN } from '../components/StepHeader';
 import api from '../api/client';
 import resolveUrl from '../utils/resolveUrl';
 import InlinePacketConfirm from '../components/InlinePacketConfirm';
@@ -25,9 +26,44 @@ function ItemList({ icon, title, items, tone }) {
   );
 }
 
+const TRACK_ICON = { onecut: ImageIcon, instatoon: LayoutGrid, series: BookOpen, detail: FileText };
+
+// (211) 만든 작품 칩 — 썸네일(없으면 트랙 아이콘) + 제목(없으면 "트랙 · 단계 단계") + 상태
+function stepName(ep) {
+  const steps = getSteps(ep.purpose);
+  const n = gateToStepN(ep.step || 1, steps);
+  return steps.find(x => x.n === n)?.name || '';
+}
+
+function WorkChip({ ep, navigate }) {
+  const Icon = TRACK_ICON[ep.track] || Sparkles;
+  const done = ep.status === 'completed';
+  const label = (ep.title || '').trim() || `${TRACK_LABEL[ep.track] || '작품'} · ${stepName(ep)} 단계`;
+  const sub = done ? '완성' : `진행 중 · ${stepName(ep)}`;
+  const path = `/projects/${ep.project_id}/episodes/${ep.id}/workflow`;
+  return (
+    <a href={`/WEBTOON${path}`} onClick={(e) => { e.preventDefault(); navigate(path); }} data-testid="mk-linked-work"
+      className="flex items-center gap-2.5 max-w-full min-w-0 pr-3 rounded-xl bg-gray-50 dark:bg-zinc-800/60 border border-gray-200 dark:border-zinc-700 overflow-hidden no-underline">
+      {ep.thumb
+        ? <img src={resolveUrl(ep.thumb)} alt="" className="w-11 h-11 object-cover shrink-0" />
+        : <span className="w-11 h-11 shrink-0 flex items-center justify-center bg-gray-200 dark:bg-zinc-700 text-gray-500 dark:text-gray-300"><Icon size={18} /></span>}
+      <span className="min-w-0 flex flex-col py-1">
+        <span className="text-xs font-bold text-ink-black dark:text-white truncate">{label}</span>
+        <span className={`text-[11px] font-bold ${done ? 'text-emerald-600 dark:text-emerald-400' : 'text-comic-orange'}`}>{sub}</span>
+      </span>
+    </a>
+  );
+}
+
 function StrategyCard({ s, index, links, onStart, starting }) {
   const [open, setOpen] = useState(false);
-  const mine = links.filter(l => l.strategy_index === index);
+  const [dupOpen, setDupOpen] = useState(false); // (212) 이미 만든 작품이 있을 때 인라인 확인
+  // 서버가 strategies[i].episodes를 주면 그걸 쓰고, 없으면(구버전 응답) links에서 만든다
+  const mine = Array.isArray(s.episodes) ? s.episodes : links.filter(l => l.strategy_index === index).map(l => ({
+    id: l.episode_id, project_id: l.project_id, title: l.title, track: '', purpose: l.purpose, step: l.current_gate,
+    status: l.completed ? 'completed' : 'in_progress', thumb: l.thumbnail_url,
+  }));
+  const latest = mine.length ? mine.reduce((a, b) => (b.id > a.id ? b : a)) : null;
   const line = [TRACK_LABEL[s.track] || s.track, STAGE_LABEL[s.stage] || '', s.channel].filter(Boolean).join(' · ');
   return (
     <div className="glass-card p-4 space-y-2.5" data-testid="mk-strategy-card">
@@ -39,21 +75,30 @@ function StrategyCard({ s, index, links, onStart, starting }) {
         </div>
       </div>
       {mine.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {mine.map(l => (
-            <a key={l.episode_id} href={`/WEBTOON/projects/${l.project_id}/episodes/${l.episode_id}/workflow`}
-              onClick={(e) => { e.preventDefault(); onStart.navigate(`/projects/${l.project_id}/episodes/${l.episode_id}/workflow`); }}
-              className="flex items-center gap-2 pr-3 rounded-xl bg-gray-50 dark:bg-zinc-800/60 border border-gray-200 dark:border-zinc-700 overflow-hidden" data-testid="mk-linked-work">
-              {l.thumbnail_url
-                ? <img src={resolveUrl(l.thumbnail_url)} alt="" className="w-10 h-10 object-cover" />
-                : <span className="w-10 h-10 bg-gray-200 dark:bg-zinc-700" />}
-              <span className="text-[11px] font-bold text-gray-600 dark:text-gray-300">{l.completed ? '완성' : '진행 중'}</span>
-            </a>
-          ))}
+        <div className="space-y-1.5" data-testid="mk-linked-works">
+          <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400">만든 작품 {mine.length}개</p>
+          <div className="flex flex-wrap gap-2 min-w-0">
+            {mine.map(ep => <WorkChip key={ep.id} ep={ep} navigate={onStart.navigate} />)}
+          </div>
+        </div>
+      )}
+      {dupOpen && latest && (
+        <div className="rounded-xl border border-comic-orange/40 bg-comic-orange/5 p-3 space-y-2" data-testid="mk-dup-confirm">
+          <p className="text-sm font-bold text-ink-black dark:text-white">이미 만든 작품이 있어요</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => onStart.navigate(`/projects/${latest.project_id}/episodes/${latest.id}/workflow`)}
+              className="flex-1 py-2 rounded-xl text-sm font-bold bg-comic-orange text-white" data-testid="mk-dup-open">
+              기존 작품 열기
+            </button>
+            <button type="button" onClick={() => { setDupOpen(false); onStart.start(index); }} disabled={starting !== null}
+              className="flex-1 py-2 rounded-xl text-sm font-bold bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-gray-200 disabled:opacity-60" data-testid="mk-dup-new">
+              하나 더 만들기
+            </button>
+          </div>
         </div>
       )}
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => onStart.start(index)} disabled={starting !== null} data-testid="mk-start"
+        <button type="button" onClick={() => (mine.length > 0 ? setDupOpen(o => !o) : onStart.start(index))} disabled={starting !== null} data-testid="mk-start"
           className="flex-1 py-2.5 rounded-xl bg-comic-orange text-white text-sm font-bold disabled:opacity-60 flex items-center justify-center gap-1">
           {starting === index ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} 이걸로 만들기
         </button>
@@ -95,6 +140,18 @@ export default function MarketingReportPage() {
   }, [reportId]);
 
   useEffect(() => { load(); }, [load]);
+
+  // (213) 다른 기기·탭에서 작품을 만들거나 지운 뒤 돌아오면 칩이 옛 상태로 남던 문제 — 화면이 다시 보이면 새로 읽음
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    const onPageShow = (e) => { if (e.persisted) load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [load]);
 
   // 분석 중이면 상태 폴링 (DB 기준 — 서버 재시작에도 유지)
   const pending = d && (d.status === 'queued' || d.status === 'running');

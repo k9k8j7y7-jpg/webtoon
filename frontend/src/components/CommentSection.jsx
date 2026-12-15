@@ -205,7 +205,7 @@ export default function CommentSection({ episodeId }) {
       >
         {gone ? (
           <span className="w-8 h-8 rounded-full bg-white/5 shrink-0" />
-        ) : c.user?.nickname ? (
+        ) : c.user?.nickname && !c.user?.withdrawn ? (
           <Link to={`/u/${encodeURIComponent(c.user.nickname)}`} className="shrink-0"><Avatar src={c.user.avatar} size={32} /></Link>
         ) : (
           <Avatar size={32} />
