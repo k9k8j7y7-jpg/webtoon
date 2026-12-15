@@ -64,7 +64,8 @@ def _comment_dict(c: Comment, users: dict, author_id: int, viewer: User | None) 
         "is_author": not gone and c.user_id == author_id,  # "작가" 배지
         "is_mine": viewer is not None and viewer.id == c.user_id,
         "can_delete": can_delete,
-        "can_block": (not gone and viewer is not None and viewer.id == author_id and c.user_id != author_id),
+        "can_block": (not gone and viewer is not None and viewer.id == author_id and c.user_id != author_id
+                      and not (writer is not None and writer.deleted_at is not None)),  # (214) 탈퇴자 차단 불가
     }
 
 

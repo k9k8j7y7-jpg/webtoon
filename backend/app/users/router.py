@@ -49,6 +49,34 @@ def get_me(current_user: User = Depends(get_current_user)):
     return _me_dict(current_user)
 
 
+# ── 회원 탈퇴(214) ─────────────────────────────────────────
+
+class WithdrawRequest(BaseModel):
+    reason: str | None = None
+    confirm: bool = False
+
+
+@router.get("/users/me/withdraw-preview")
+def withdraw_preview(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.users.withdraw import withdraw_preview as _preview
+    return _preview(db, current_user)
+
+
+@router.delete("/users/me")
+def withdraw_me(
+    body: WithdrawRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not body.confirm:
+        raise HTTPException(status_code=400, detail="탈퇴 확인이 필요해요")
+    from app.users.withdraw import withdraw_user
+    return withdraw_user(db, current_user.id, body.reason)
+
+
 class ProfileUpdate(BaseModel):
     nickname: str
     bio: str | None = None

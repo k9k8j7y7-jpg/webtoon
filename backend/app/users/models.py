@@ -11,7 +11,8 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(BigInteger, primary_key=True, autoincrement=True)
-    provider = Column(Enum("google", "kakao", "naver", name="provider_enum"), nullable=False)
+    # 'test' = 운영 탈퇴 검증 전용 계정(step45). OAuth 교환 핸들러는 없음(로그인 불가)
+    provider = Column(Enum("google", "kakao", "naver", "test", name="provider_enum"), nullable=False)
     provider_uid = Column(String(255), nullable=False)
     email = Column(String(255), nullable=True)
     display_name = Column(String(100), nullable=True)
@@ -24,6 +25,10 @@ class User(Base):
     updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
     # 알림 종류별 웹푸시 수신 여부 (step32). 알림센터 기록은 설정과 무관하게 항상 남음
     notify_prefs = Column(JSON, nullable=False, default=lambda: dict(DEFAULT_NOTIFY_PREFS))
+    # 회원 탈퇴(step45) — 행은 지우지 않고 익명화. deleted_at이 있으면 JWT 401
+    deleted_at = Column(DateTime, nullable=True)
+    provider_uid_hash = Column(String(64), nullable=True)  # idx_users_uid_hash(step45). 재가입 판정(환영 패킷 미지급)
+    withdraw_reason = Column(String(100), nullable=True)  # 사유 칩 값만
 
     __table_args__ = (
         UniqueConstraint("provider", "provider_uid", name="uq_provider"),

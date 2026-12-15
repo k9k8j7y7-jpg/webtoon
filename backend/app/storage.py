@@ -92,3 +92,52 @@ def delete_uploaded_file(url: str, *, allowed_prefix: str) -> bool:
         return False
     s3.delete_object(Bucket=settings.S3_BUCKET, Key=key)
     return True
+
+
+# 탈퇴 파기(214)용 — 이 접두사 아래만 통째 삭제 허용. inquiries/(분쟁 3년)·presets/·landing/·quick/은 대상 아님
+DELETE_TREE_PREFIXES = ("episodes/", "characters/", "marketing/", "avatars/", "og_cache/")
+
+
+def delete_tree(rel_path: str) -> int:
+    """저장소 상대 경로(폴더 또는 파일) 하나를 통째로 삭제하고 지운 파일 수를 반환(214).
+    거부(0 반환 + 경고 로그): 빈 값·절대경로·'..'·허용 접두사 밖·접두사 자체(예: "episodes/")·저장소 루트 밖.
+    S3 자격증명이 있으면 같은 접두사의 객체도 지운다(운영은 로컬 저장소만 사용 중)."""
+    import logging
+    import shutil
+    log = logging.getLogger(__name__)
+
+    rel = (rel_path or "").strip().replace("\\", "/")
+    parts = [p for p in rel.split("/") if p]
+    norm = "/".join(parts)
+    if (not norm or rel.startswith("/") or ".." in parts or ":" in norm
+            or not any(norm.startswith(p) for p in DELETE_TREE_PREFIXES)
+            or (norm + "/") in DELETE_TREE_PREFIXES or len(parts) < 2):
+        log.warning("delete_tree refused: %r", rel_path)
+        return 0
+
+    count = 0
+    base = Path(LOCAL_STORAGE_DIR).resolve()
+    target = (base / norm).resolve()
+    if base not in target.parents:
+        log.warning("delete_tree refused (outside storage): %r", rel_path)
+        return 0
+    if target.is_symlink():
+        log.warning("delete_tree refused (symlink): %r", rel_path)
+        return 0
+    if target.is_dir():
+        count += sum(1 for p in target.rglob("*") if p.is_file())
+        shutil.rmtree(target)
+    elif target.is_file():
+        target.unlink()
+        count += 1
+
+    s3 = _get_s3_client()
+    if s3 and settings.S3_BUCKET:
+        prefix = norm if target.suffix else norm + "/"
+        paginator = s3.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=settings.S3_BUCKET, Prefix=prefix):
+            keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
+            if keys:
+                s3.delete_objects(Bucket=settings.S3_BUCKET, Delete={"Objects": keys})
+                count += len(keys)
+    return count

@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     # 운영 .env에 없으면 이 기본값. 넓힐 때는 .env 줄 단위 추가 후 deploy.sh --restart-only
     FEATURE_MARKETING_USERS: str = "1,6"
 
+    # 회원 탈퇴(214) — provider_uid 해시 솔트. 비어 있으면 탈퇴 거부(503). 값은 .env에만(도도가 nano로 추가)
+    WITHDRAW_SALT: str = ""
+    # 탈퇴 불가 계정(1=testuser1·ep71, 3=관리자·랜딩/예시/시스템 프로젝트 소유). 관리자(is_admin)는 이 목록과 별개로 항상 거부
+    PROTECTED_USER_IDS: str = "1,3"
+
     # OpenAI API
     OPENAI_API_KEY: str = ""
 

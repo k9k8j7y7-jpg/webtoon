@@ -37,7 +37,14 @@ def author_payload(user: User | None) -> dict:
     """공개 화면용 작가 정보. 실명(display_name)·user_id는 노출하지 않는다."""
     if user is None:
         return {"id": None, "nickname": None, "avatar": None}
+    if getattr(user, "deleted_at", None) is not None:
+        # (214) 탈퇴 — 댓글·알림 actor 공통. id를 숨겨 작가 페이지·차단 링크가 안 생기게
+        return {"id": None, "nickname": WITHDRAWN_NICKNAME, "avatar": None, "withdrawn": True}
     return {"id": user.id, "nickname": user.nickname, "avatar": user.avatar_path}
+
+
+# 공백이 있어 실제 닉네임 규칙(한글·영문·숫자·_)으로는 등록 불가 → 사칭 불가
+WITHDRAWN_NICKNAME = "탈퇴한 사용자"
 
 
 # ── 알림 단일 진입점 ─────────────────────────────────────────

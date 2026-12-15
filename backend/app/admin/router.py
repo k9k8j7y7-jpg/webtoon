@@ -272,6 +272,7 @@ def list_users(
             "provider": u.provider,
             "created_at": u.created_at.isoformat() if u.created_at else None,
             "balance": balances.get(u.id, 0),
+            "deleted_at": u.deleted_at.isoformat() if u.deleted_at else None,  # (214) 탈퇴 표시용
         }
         for u in users
     ]

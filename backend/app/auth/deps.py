@@ -27,6 +27,11 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
         )
+    if user.deleted_at is not None:  # (214) 탈퇴 계정 — 남은 7일 토큰도 막음
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="탈퇴한 계정이에요",
+        )
     return user
 
 
@@ -40,4 +45,7 @@ def get_optional_user(
     user_id = decode_access_token(credentials.credentials)
     if user_id is None:
         return None
-    return db.query(User).filter(User.id == user_id).first()
+    user = db.query(User).filter(User.id == user_id).first()
+    if user is not None and user.deleted_at is not None:  # (214) 탈퇴 계정은 비로그인 취급
+        return None
+    return user

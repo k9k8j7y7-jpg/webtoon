@@ -89,55 +89,7 @@ async def oauth_callback(
             detail=f"OAuth exchange failed: {str(e)}",
         )
 
-    # Find or create user
-    user = (
-        db.query(User)
-        .filter(User.provider == oauth_info.provider, User.provider_uid == oauth_info.provider_uid)
-        .first()
-    )
-
-    is_new = False
-    if user is None:
-        user = User(
-            provider=oauth_info.provider,
-            provider_uid=oauth_info.provider_uid,
-            email=oauth_info.email,
-            display_name=oauth_info.display_name,
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        # (186) 기본 작가명 — 실패해도 가입은 계속(nickname NULL이면 프론트가 "새 작가" 표시)
-        try:
-            user.nickname = default_nickname(db, oauth_info.nickname, user.id)
-            db.commit()
-        except Exception:
-            db.rollback()
-            logger.exception("기본 작가명 설정 실패: user_id=%s", user.id)
-        # 환영 패킷 3개 지급 + 알림
-        try:
-            grant_packets(user.id, 3, db, reason="welcome")
-            notify(
-                db, user.id,
-                type="welcome",
-                title="환영 패킷 3개를 드렸어요",
-                body="한 컷 광고를 하나 만들어 보세요",
-                link="/my",
-            )
-            db.commit()
-            logger.info("signup ok user=%s provider=%s welcome=+3", user.id, user.provider)
-        except Exception:
-            logger.exception("환영 패킷 지급 실패: user_id=%s", user.id)
-        is_new = True
-    else:
-        # Update profile on login
-        if oauth_info.email:
-            user.email = oauth_info.email
-        if oauth_info.display_name:
-            user.display_name = oauth_info.display_name
-        db.commit()
-        db.refresh(user)
-
+    user, welcome = find_or_create_user(db, oauth_info)
     access_token = create_access_token(user.id)
 
     return {
@@ -148,5 +100,73 @@ async def oauth_callback(
             "email": user.email,
             "provider": user.provider,
         },
-        "welcome_packets": 3 if is_new else 0,
+        "welcome_packets": welcome,
     }
+
+
+WELCOME_PACKETS = 3
+
+
+def find_or_create_user(db: Session, oauth_info) -> tuple[User, int]:
+    """소셜 계정으로 회원 찾기/만들기. 반환 (user, 지급한 환영 패킷 수).
+    탈퇴 행은 provider_uid가 'deleted:{id}'라 여기서 안 잡힘 → 새 행.
+    (214) 같은 소셜의 탈퇴 행(provider_uid_hash 일치)이 있으면 재가입 — 환영 패킷 0."""
+    user = (
+        db.query(User)
+        .filter(User.provider == oauth_info.provider, User.provider_uid == oauth_info.provider_uid)
+        .first()
+    )
+    if user is not None:
+        # Update profile on login
+        if oauth_info.email:
+            user.email = oauth_info.email
+        if oauth_info.display_name:
+            user.display_name = oauth_info.display_name
+        db.commit()
+        db.refresh(user)
+        return user, 0
+
+    rejoin = False
+    try:
+        from app.users.withdraw import is_rejoin
+        rejoin = is_rejoin(db, oauth_info.provider, oauth_info.provider_uid)
+    except Exception:
+        logger.exception("재가입 판정 실패: provider=%s", oauth_info.provider)
+
+    user = User(
+        provider=oauth_info.provider,
+        provider_uid=oauth_info.provider_uid,
+        email=oauth_info.email,
+        display_name=oauth_info.display_name,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    # (186) 기본 작가명 — 실패해도 가입은 계속(nickname NULL이면 프론트가 "새 작가" 표시)
+    try:
+        user.nickname = default_nickname(db, oauth_info.nickname, user.id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("기본 작가명 설정 실패: user_id=%s", user.id)
+
+    if rejoin:
+        logger.info("signup ok user=%s provider=%s welcome=+0 rejoin=1", user.id, user.provider)
+        return user, 0
+
+    # 환영 패킷 3개 지급 + 알림
+    try:
+        grant_packets(user.id, WELCOME_PACKETS, db, reason="welcome")
+        notify(
+            db, user.id,
+            type="welcome",
+            title="환영 패킷 3개를 드렸어요",
+            body="한 컷 광고를 하나 만들어 보세요",
+            link="/my",
+        )
+        db.commit()
+        logger.info("signup ok user=%s provider=%s welcome=+3", user.id, user.provider)
+    except Exception:
+        logger.exception("환영 패킷 지급 실패: user_id=%s", user.id)
+        return user, 0
+    return user, WELCOME_PACKETS
