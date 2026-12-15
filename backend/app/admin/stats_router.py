@@ -249,7 +249,8 @@ def stats_money(
         ac_from2 = from_date if from_date and from_date >= RECORDING_STARTED else RECORDING_STARTED
         rows = db.execute(
             text(
-                f"SELECT COALESCE(ac.purpose, '(없음)'), COUNT(*), COALESCE(SUM(ac.cost_krw), 0) "
+                f"SELECT COALESCE(ac.purpose, '(없음)'), COUNT(*), COALESCE(SUM(ac.cost_krw), 0), "
+                f"  COUNT(DISTINCT ac.user_id) "
                 f"FROM api_calls ac WHERE {_where_created('ac', ac_from2)} "
                 f"GROUP BY ac.purpose ORDER BY SUM(ac.cost_krw) DESC"
             ), _params(ac_from2)
@@ -265,13 +266,14 @@ def stats_money(
             log.warning("stats_money: marketing packets query failed", exc_info=True)
         known_packets = {"marketing_report": mk_packets, REVIEW_TOON: 0, REVIEW_TOON + "_retry": 0}
         by_purpose = []
-        for key, cnt, krw_sum in rows:
+        for key, cnt, krw_sum, n_users in rows:
             pk = known_packets.get(key)
             cost_krw = int(_safe(krw_sum))
             by_purpose.append({
                 "purpose": PURPOSE_KO.get(key, key),
                 "purpose_key": key,
                 "count": cnt,
+                "users": int(n_users or 0),  # (216) 전체 공개 후 사용 회원 수
                 "packets": pk,
                 "cost_krw": cost_krw,
                 "per_packet_cost_krw": round(cost_krw / pk, 1) if pk else None,

@@ -600,6 +600,18 @@ def _send_bot_push(db, body: str, run_at: datetime) -> dict:
         return {"status": "fail", "value": "발송 실패", "detail": str(e)[:200]}
 
 
+def check_withdraw_cleanup(db) -> dict:
+    """(215) 탈퇴 정리: 해시 1년 지난 행 NULL + 작품 글 비우기 누락분 보정. 정리 단계라 항상 ok(예외만 fail)."""
+    from app.users.withdraw import nightly_withdraw_cleanup
+    try:
+        r = nightly_withdraw_cleanup(db)
+    except Exception:
+        db.rollback()
+        raise
+    return {"key": "withdraw_cleanup", "status": "ok",
+            "value": f"해시 {r['hash_cleared']} · 보정 {r['purged_users']}명/{r['purged_eps']}화", "detail": ""}
+
+
 def check_pending_orders(db) -> dict:
     """(199) 30분 지난 pending 주문 → cancelled. 정리 단계라 항상 ok(예외만 fail)."""
     from app.payments.service import expire_pending_orders, PENDING_ORDER_TTL_MINUTES
@@ -642,7 +654,7 @@ def run_nightly():
                 })
 
         # DB 필요
-        for fn in [check_cost_today, check_pending_orders]:
+        for fn in [check_cost_today, check_pending_orders, check_withdraw_cleanup]:
             try:
                 extra_results.append(fn(db))
             except Exception as e:

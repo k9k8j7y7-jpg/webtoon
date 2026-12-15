@@ -48,6 +48,8 @@ class OAuthCallbackRequest(BaseModel):
     # 네이버 CSRF 방지(188): state = 인가 응답 URL 값, expected_state = 로그인 화면이 저장한 난수
     state: str | None = None
     expected_state: str | None = None
+    # (217) 로그인 화면 "만 14세 이상 + 약관·방침 동의" 체크 — 가입 로그에 기록(검증 차단은 아님)
+    consent: bool = False
 
 
 class AuthResponse(BaseModel):
@@ -89,7 +91,7 @@ async def oauth_callback(
             detail=f"OAuth exchange failed: {str(e)}",
         )
 
-    user, welcome = find_or_create_user(db, oauth_info)
+    user, welcome = find_or_create_user(db, oauth_info, consent=body.consent)
     access_token = create_access_token(user.id)
 
     return {
@@ -107,7 +109,7 @@ async def oauth_callback(
 WELCOME_PACKETS = 3
 
 
-def find_or_create_user(db: Session, oauth_info) -> tuple[User, int]:
+def find_or_create_user(db: Session, oauth_info, consent: bool = False) -> tuple[User, int]:
     """소셜 계정으로 회원 찾기/만들기. 반환 (user, 지급한 환영 패킷 수).
     탈퇴 행은 provider_uid가 'deleted:{id}'라 여기서 안 잡힘 → 새 행.
     (214) 같은 소셜의 탈퇴 행(provider_uid_hash 일치)이 있으면 재가입 — 환영 패킷 0."""
@@ -151,7 +153,7 @@ def find_or_create_user(db: Session, oauth_info) -> tuple[User, int]:
         logger.exception("기본 작가명 설정 실패: user_id=%s", user.id)
 
     if rejoin:
-        logger.info("signup ok user=%s provider=%s welcome=+0 rejoin=1", user.id, user.provider)
+        logger.info("signup ok user=%s provider=%s welcome=+0 rejoin=1 consent=%d", user.id, user.provider, int(consent))
         return user, 0
 
     # 환영 패킷 3개 지급 + 알림
@@ -165,7 +167,7 @@ def find_or_create_user(db: Session, oauth_info) -> tuple[User, int]:
             link="/my",
         )
         db.commit()
-        logger.info("signup ok user=%s provider=%s welcome=+3", user.id, user.provider)
+        logger.info("signup ok user=%s provider=%s welcome=+3 consent=%d", user.id, user.provider, int(consent))
     except Exception:
         logger.exception("환영 패킷 지급 실패: user_id=%s", user.id)
         return user, 0

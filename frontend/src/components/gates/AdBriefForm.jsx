@@ -606,7 +606,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-ink-black dark:text-white">손님 후기로 시작하기</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5" data-testid="review-toon-remaining">
-                    후기 하나로 4컷을 짜드려요 (무료 · 오늘 {rvRemaining ?? 5}번 남음)
+                    후기 하나로 4컷을 짜드려요 (무료 · 오늘 {rvRemaining ?? 3}번 남음)
                   </p>
                 </div>
               </div>

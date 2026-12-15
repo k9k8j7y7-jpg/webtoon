@@ -10,7 +10,7 @@
 
 import hashlib
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -128,6 +128,96 @@ def withdraw_preview(db: Session, user: User) -> dict:
     }
 
 
+# ── 작품 글 비우기(215 결정 4) ──────────────────────────────
+
+PURGED_TITLE = "(삭제됨)"
+HASH_KEEP_DAYS = 365  # 탈퇴 해시 보관 기간(방침 3) — 지나면 nightly에서 NULL
+
+
+def purge_user_works(db: Session, user_id: int) -> int:
+    """탈퇴 사용자의 작품 글(브리프·대본·카피·설명·프롬프트)을 비운다. 행·원장·비용·파일 경로 열은 유지.
+    episodes.gate_status는 purpose(통계용)와 purged_at만 남김 — purged_at이 없으면 nightly가 다시 비움.
+    commit은 호출 측. 반환: 비운 에피소드 수."""
+    from app.characters.models import Character, CharacterOutfit
+    from app.locations.models import Location
+    from app.products.models import Product
+    from app.projects.models import Episode, Project, ProjectMemory, Series
+    from app.storyboard.models import Cut
+
+    project_ids = [r[0] for r in db.query(Project.id).filter(Project.user_id == user_id).all()]
+    if not project_ids:
+        return 0
+    stamp = datetime.utcnow().isoformat(timespec="seconds")
+    episodes = db.query(Episode).filter(Episode.project_id.in_(project_ids)).all()
+    ep_ids = [e.id for e in episodes]
+    n = 0
+    for e in episodes:
+        gs = e.gate_status if isinstance(e.gate_status, dict) else {}
+        if gs.get("purged_at") and set(gs.keys()) <= {"purpose", "purged_at"}:
+            continue
+        e.gate_status = {"purpose": gs.get("purpose"), "purged_at": stamp}
+        e.title = None
+        e.logline = None
+        e.synopsis = None
+        e.script = None
+        n += 1
+
+    db.query(Project).filter(Project.id.in_(project_ids)).update(
+        {Project.title: PURGED_TITLE, Project.series_defaults: None}, synchronize_session=False)
+    db.query(Series).filter(Series.project_id.in_(project_ids)).update(
+        {Series.title: PURGED_TITLE, Series.bible: None, Series.outline: None}, synchronize_session=False)
+    for pm in db.query(ProjectMemory).filter(ProjectMemory.project_id.in_(project_ids)).all():
+        pm.rules = {}
+
+    char_q = db.query(Character).filter(or_(Character.user_id == user_id, Character.project_id.in_(project_ids),
+                                            *( [Character.episode_id.in_(ep_ids)] if ep_ids else [] )))
+    char_ids = [c.id for c in char_q.with_entities(Character.id).all()]
+    if char_ids:
+        db.query(Character).filter(Character.id.in_(char_ids)).update({
+            Character.name: None, Character.gender: None, Character.age_group: None,
+            Character.hair_style: None, Character.hair_color: None, Character.body_type: None,
+            Character.mood: None, Character.detail_notes: None, Character.style: None,
+            Character.appearance_en: None, Character.reference_photos: None, Character.description: None,
+        }, synchronize_session=False)
+        db.query(CharacterOutfit).filter(CharacterOutfit.character_id.in_(char_ids)).update(
+            {CharacterOutfit.label: None, CharacterOutfit.description: None}, synchronize_session=False)
+    if ep_ids:
+        db.query(Location).filter(Location.episode_id.in_(ep_ids)).update({
+            Location.name: None, Location.description: None, Location.mood_notes: None,
+            Location.location_spec_en: None, Location.reference_photo_url: None, Location.converted_photo_url: None,
+        }, synchronize_session=False)
+        db.query(Product).filter(Product.episode_id.in_(ep_ids)).update({
+            Product.name: PURGED_TITLE, Product.name_ko: None, Product.features: None, Product.description: None,
+            Product.label_text: None, Product.shape: None, Product.size_hint: None,
+        }, synchronize_session=False)
+        for c in db.query(Cut).filter(Cut.episode_id.in_(ep_ids)).all():
+            c.spec = {}
+    return n
+
+
+def nightly_withdraw_cleanup(db: Session) -> dict:
+    """(215) 봇 단계: ① 해시 보관 1년 지난 탈퇴 행 provider_uid_hash NULL ② 작품 글 비우기 누락분 보정.
+    commit은 여기서. 반환 {"hash_cleared": n, "purged_users": n, "purged_eps": n}."""
+    from app.projects.models import Episode, Project
+    cutoff = datetime.utcnow() - timedelta(days=HASH_KEEP_DAYS)
+    hash_cleared = db.query(User).filter(
+        User.deleted_at.isnot(None), User.deleted_at < cutoff, User.provider_uid_hash.isnot(None)
+    ).update({User.provider_uid_hash: None}, synchronize_session=False)
+
+    purged_users = purged_eps = 0
+    withdrawn = [r[0] for r in db.query(User.id).filter(User.deleted_at.isnot(None)).all()]
+    for uid in withdrawn:
+        pending = db.query(Episode.id).join(Project, Project.id == Episode.project_id).filter(
+            Project.user_id == uid,
+            text("JSON_VALUE(episodes.gate_status, '$.purged_at') IS NULL"),
+        ).first()
+        if pending:
+            purged_eps += purge_user_works(db, uid)
+            purged_users += 1
+    db.commit()
+    return {"hash_cleared": int(hash_cleared or 0), "purged_users": purged_users, "purged_eps": purged_eps}
+
+
 # ── 탈퇴 ────────────────────────────────────────────────────
 
 def withdraw_user(db: Session, user_id: int, reason: str | None) -> dict:
@@ -214,6 +304,9 @@ def withdraw_user(db: Session, user_id: int, reason: str | None) -> dict:
     user.bio = None
     user.deleted_at = now
     user.withdraw_reason = reason
+    # (215) 작품 글도 즉시 비움 — 같은 트랜잭션. 누락분은 nightly_withdraw_cleanup이 보정
+    db.flush()
+    purged_eps = purge_user_works(db, user.id)
     db.commit()
 
     # 4. 파일 삭제(commit 뒤) — 저장소 허용 접두사 안만. inquiries 첨부는 유지
@@ -233,6 +326,6 @@ def withdraw_user(db: Session, user_id: int, reason: str | None) -> dict:
             logger.warning("withdraw file delete failed user=%s path=%s", user.id, t, exc_info=True)
 
     # 9. 로그(닉네임·이메일 금지)
-    logger.info("withdraw ok user=%s provider=%s reason=%s files=%d reports=%d eps=%d",
-                user.id, provider, reason, files, purged, len(episodes))
+    logger.info("withdraw ok user=%s provider=%s reason=%s files=%d reports=%d eps=%d purged_eps=%d",
+                user.id, provider, reason, files, purged, len(episodes), purged_eps)
     return {"ok": True}

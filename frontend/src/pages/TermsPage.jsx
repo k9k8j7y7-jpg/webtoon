@@ -100,7 +100,7 @@ export default function TermsPage() {
           <h2 className="text-lg font-bold text-ink-black dark:text-white">제11조 (해지 및 탈퇴)</h2>
           <ol>
             <li>회원은 언제든지 탈퇴를 요청할 수 있으며, 탈퇴 시 회원의 데이터는 개인정보처리방침에 따라 파기됩니다.</li>
-            <li>탈퇴 시 잔여 패킷의 환불은 제6조 4항의 기준에 따릅니다.</li>
+            <li>탈퇴 시 잔여 패킷은 소멸하며, 유료 충전분 환불은 제6조 4항에 따라 탈퇴 전에 신청해야 합니다.</li>
           </ol>
 
           <h2 className="text-lg font-bold text-ink-black dark:text-white">제12조 (분쟁 해결 및 준거법)</h2>

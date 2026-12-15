@@ -13,6 +13,7 @@ const SITE_INFO = {
   address: '(준비 중)',           // 주소
   phone: '(준비 중)',             // 전화번호
   email: 'k9k8j7y7@naver.com',  // 문의 이메일
+  policy_effective_date: '',     // 개인정보처리방침 시행일(예: '2027년 1월 5일') — 비우면 "(시행일 미정)". 도도가 베타 날 채움
 };
 
 export default SITE_INFO;

@@ -1425,6 +1425,7 @@ function MoneySubTab() {
                     <tr className="border-b border-white/10 text-gray-400">
                       <th className="text-left px-4 py-2 font-medium">용도</th>
                       <th className="text-right px-4 py-2 font-medium">건수</th>
+                      <th className="text-right px-4 py-2 font-medium">회원</th>
                       <th className="text-right px-4 py-2 font-medium">패킷</th>
                       <th className="text-right px-4 py-2 font-medium">원가</th>
                       <th className="text-right px-4 py-2 font-medium">패킷당</th>
@@ -1435,6 +1436,7 @@ function MoneySubTab() {
                       <tr key={r.purpose_key ?? r.purpose} className="border-b border-white/5 hover:bg-white/[0.02]" data-testid={`money-purpose-${r.purpose_key ?? r.purpose}`}>
                         <td className="px-4 py-2 text-white">{r.purpose}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.count?.toLocaleString()}</td>
+                        <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.users ?? '—'}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.packets == null ? '—' : r.packets.toLocaleString()}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{krw(r.cost_krw)}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{krw(r.per_packet_cost_krw)}</td>
@@ -1477,6 +1479,7 @@ function MoneySubTab() {
                     <tr className="border-b border-white/10 text-gray-400">
                       <th className="text-left px-4 py-2 font-medium">제공사</th>
                       <th className="text-right px-4 py-2 font-medium">건수</th>
+                      <th className="text-right px-4 py-2 font-medium">회원</th>
                       <th className="text-right px-4 py-2 font-medium">원가</th>
                     </tr>
                   </thead>
@@ -1485,6 +1488,7 @@ function MoneySubTab() {
                       <tr key={r.provider} className="border-b border-white/5 hover:bg-white/[0.02]">
                         <td className="px-4 py-2 text-white">{r.provider}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.count?.toLocaleString()}</td>
+                        <td className="px-4 py-2 text-right text-gray-300 font-mono">{r.users ?? '—'}</td>
                         <td className="px-4 py-2 text-right text-gray-300 font-mono">{krw(r.cost_krw)}</td>
                       </tr>
                     ))}

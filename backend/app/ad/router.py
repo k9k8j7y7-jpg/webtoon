@@ -21,7 +21,8 @@ from app.costs.recorder import set_api_purpose, set_api_user, set_api_episode
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ad", tags=["ad"])
 
-DAILY_LIMIT = 5
+DAILY_LIMIT = 5              # 참고 광고 읽기(ref_brief)
+REVIEW_TOON_DAILY_LIMIT = 3  # (216) 손님 후기 인스타툰 — 전체 공개에 맞춰 5→3
 _KST = timezone(timedelta(hours=9))
 _MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 _ALLOWED_MIMES = {"image/jpeg", "image/png", "image/webp"}
@@ -50,7 +51,8 @@ def _remaining_today(db: Session, user_id: int, purpose: str = "ref_brief") -> i
             "end": f"{_today_kst() + timedelta(days=1)} 00:00:00",
         },
     ).scalar()
-    return max(0, DAILY_LIMIT - (row or 0))
+    limit = REVIEW_TOON_DAILY_LIMIT if purpose == REVIEW_TOON_PURPOSE else DAILY_LIMIT
+    return max(0, limit - (row or 0))
 
 
 def _get_episode(db: Session, episode_id: int, user_id: int) -> Episode:
@@ -165,15 +167,15 @@ async def analyze_ref_brief(
 # ── 손님 후기로 시작하기 (지시서-마케팅리포트 3) ──
 
 REVIEW_TOON_PURPOSE = "review_toon"
-REVIEW_TOON_LIMIT_MSG = "오늘은 5번까지 만들 수 있어요. 내일 다시 해 보세요"
+REVIEW_TOON_LIMIT_MSG = f"오늘은 {REVIEW_TOON_DAILY_LIMIT}번까지 만들 수 있어요. 내일 다시 해 보세요"
 
 
 async def generate_review_toon(user_id: int, *, review_text: str = "", image: tuple[bytes, str] | None = None,
                                product_name: str = "") -> tuple[dict, str]:
     """후기 1개(텍스트 또는 캡처) → 정리된 4컷 dict와 저장용 후기 원문(마스킹).
 
-    구조 불량·훅/헤드 15자 초과면 1회 재시도(재시도는 purpose=review_toon_retry — 일 5회 횟수에 안 셈).
-    길이 초과는 두 번째에 수용. 호출 측에서 일 5회 가드를 먼저 확인할 것. 실패 시 예외.
+    구조 불량·훅/헤드 15자 초과면 1회 재시도(재시도는 purpose=review_toon_retry — 일 3회 횟수에 안 셈).
+    길이 초과는 두 번째에 수용. 호출 측에서 일 3회 가드를 먼저 확인할 것. 실패 시 예외.
     """
     from app.adapters.anthropic_vision import call_claude_json
     from app.marketing.service import mask_personal
@@ -229,7 +231,7 @@ async def review_toon(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """손님 후기 1개 → 인스타툰 4컷 프리필. 무료, 하루 5회.
+    """손님 후기 1개 → 인스타툰 4컷 프리필. 무료, 하루 3회(216).
 
     episode_id가 있으면 그 작품(인스타툰) idea_brief에 origin=review·review_toon·scene_outline·고정 note 저장.
     """

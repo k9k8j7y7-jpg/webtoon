@@ -26,7 +26,8 @@ export default function OAuthCallbackPage() {
     const redirectTo = sessionStorage.getItem('login_redirect') || '/my';
     sessionStorage.removeItem('login_redirect');
 
-    const body = { code };
+    // (217) 로그인 화면 동의 체크(이 기기 기억) — 서버는 가입 로그에 consent=1/0 기록
+    const body = { code, consent: localStorage.getItem('signup_consent') === '1' };
     if (provider === 'naver') {
       // URL state와 로그인 화면이 저장한 state를 함께 보냄 → 서버가 대조(불일치 400)
       body.state = params.get('state') || '';

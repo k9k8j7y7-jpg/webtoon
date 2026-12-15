@@ -61,9 +61,9 @@ class Settings(BaseSettings):
     # Anthropic API (참고 광고 브리프)
     ANTHROPIC_API_KEY: str = ""
     REF_BRIEF_MODEL: str = "claude-sonnet-4-6"
-    # 내 마케팅 기능 플래그 — 관리자 + 이 user id들만(1=testuser1, 6=u6). 판정은 app/marketing/flags.py
-    # 운영 .env에 없으면 이 기본값. 넓힐 때는 .env 줄 단위 추가 후 deploy.sh --restart-only
-    FEATURE_MARKETING_USERS: str = "1,6"
+    # 내 마케팅 기능 플래그 — "all"(기본, 216 전체 공개) 또는 쉼표 user id(관리자 + 그 회원만). 판정은 app/marketing/flags.py
+    # 운영 .env에 없으면 이 기본값. 좁힐 때는 .env 줄 단위 추가 후 deploy.sh --restart-only
+    FEATURE_MARKETING_USERS: str = "all"
 
     # 회원 탈퇴(214) — provider_uid 해시 솔트. 비어 있으면 탈퇴 거부(503). 값은 .env에만(도도가 nano로 추가)
     WITHDRAW_SALT: str = ""

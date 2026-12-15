@@ -33,6 +33,7 @@ CHECK_KO = {
     "script_smoke":   {"label": "대본 연기",       "desc": "한 컷 대본 E2E 테스트"},
     "notify_push":    {"label": "푸시 발송",       "desc": "관리자 웹푸시 알림"},
     "pending_orders": {"label": "대기 주문 정리",  "desc": "30분 지난 결제 대기 주문 취소"},
+    "withdraw_cleanup": {"label": "탈퇴 정리",     "desc": "1년 지난 탈퇴 해시 비우기·작품 글 누락분 비우기"},
 }
 
 
