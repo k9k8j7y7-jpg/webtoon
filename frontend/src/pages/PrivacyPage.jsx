@@ -178,7 +178,7 @@ export default function PrivacyPage() {
 
           <H2>11. 개인정보 보호책임자</H2>
           <ul data-testid="privacy-officer">
-            <li>책임자: {SITE_INFO.ceo || '(준비 중)'} ({company} 대표)</li>
+            <li>책임자: {SITE_INFO.ceo || '(준비 중)'} (대표)</li>
             <li>이메일: {SITE_INFO.email || '(준비 중)'}</li>
             <li>전화: {SITE_INFO.phone || '(준비 중)'}</li>
             <li>기타 신고·상담: 개인정보침해신고센터(118), 개인정보분쟁조정위원회(1833-6972), 경찰청 사이버수사국(182)</li>
