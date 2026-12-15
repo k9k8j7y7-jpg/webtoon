@@ -1,6 +1,13 @@
 # 진행 상태 추적
 
-## 현재: 탈퇴 API 설계용 조사(읽기만) → 도도 확인 대기 (2026-12-15)
+## 현재: 탈퇴 커밋 ① 배포·운영 검증 완료(69e1eaf) → 도도 확인 대기, 다음 커밋 ② 프론트+보완2 (2026-12-15)
+- step45 운영 적용(컬럼·인덱스·provider 'test'만, 백업 ~/backups/project_t_before_step45_20261215_0113.sql.gz) → 코드 배포 → WITHDRAW_SALT(.env, 도도 추가, 64자) → --restart-only
+- 2차: 테스트 사용자 INSERT + admin_grant +2(원장 374, 백업 project_t_before_step45b_20261215_0143.sql.gz)
+- 운영 검증: **u8 = 탈퇴 행**(deleted:8, 해시 64, reason other), **u9 = 재가입 행**(welcome 0, rejoin=1, 새작가9). 컷 1장(ep269·project 36, 원장 375 −1, 잔액 1 남음). 리포트 15 purge, 댓글 16 유지("탈퇴한 사용자"), 파일 episodes/269·avatars/8 삭제
+- 테스트 DB(project_t_test) 탈퇴 행 10·12, 재가입 행 11·13 남음
+- 확인 필요: 운영 로그에 SQLAlchemy SQL echo 켜져 있음(파라미터에 email 등 노출 가능, 기존 상태)
+
+## (이전) 탈퇴 API 설계용 조사(읽기만) (2026-12-15)
 - 12-14 backup_storage.sh 디스크 % 계산 수정(eedd69e, df pcent=사용률) + `--check` — 서버 ~/bin 교체·도도 확인 통과. **이후 서버 파일 교체는 백업·diff 보고 후 "실행해" 받고 진행**
 - 다음: 탈퇴 API 조사 ①users 참조 테이블·soft-delete ②소셜 연결 해제 API ③회계 보존 테이블 ④푸시·알림·마케팅·/storage 처리 지점 ⑤재가입 동작
 
