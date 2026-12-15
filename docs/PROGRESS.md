@@ -1,6 +1,12 @@
 # 진행 상태 추적
 
-## 현재: 탈퇴 커밋 ① 배포·운영 검증 완료(69e1eaf) → 도도 확인 대기, 다음 커밋 ② 프론트+보완2 (2026-12-15)
+## 현재: 탈퇴 커밋 ② 배포·검증 완료(048051f) → 도도 확인 대기, 다음 커밋 ③ 방침·플래그(215·216, 도도 답 후) (2026-12-15)
+- 214-B /settings/withdraw + 설정 맨 아래 링크 + 랜딩 토스트(8초). u9 실제 탈퇴(not_using) → u8·u9 모두 탈퇴 행(같은 해시). 캡처 scripts/audit-screenshots/c2-214-*.png
+- 211 strategies[i].episodes + 칩(제목·진행 중·단계) / 212 인라인 확인(testuser1 리포트 7, 테스트 ep270 만든 뒤 삭제) / 213 원인: 칩은 375에서도 렌더(재현 안 됨) — 12-15 00:52 ep266·267 삭제, 00:58 ep268 생성 사이 시점·옛 화면 상태로 추정 → visibilitychange·pageshow 시 다시 읽기
+- ⓐ SQL_ECHO 분리(기본 끔, 운영 .env DEBUG=true는 그대로) → 재시작 후 SQL 로그 0줄
+- ⓑ journald: SystemMaxUse=500M만(보관 기간 미설정), 494.9M 사용, ezitoon-api 가장 오래된 로그 11-22(약 3주). Apache access_log: logrotate weekly·rotate 150(약 2.9년), 가장 오래된 2026-04-12
+
+## (이전) 탈퇴 커밋 ① 배포·운영 검증 완료(69e1eaf) (2026-12-15)
 - step45 운영 적용(컬럼·인덱스·provider 'test'만, 백업 ~/backups/project_t_before_step45_20261215_0113.sql.gz) → 코드 배포 → WITHDRAW_SALT(.env, 도도 추가, 64자) → --restart-only
 - 2차: 테스트 사용자 INSERT + admin_grant +2(원장 374, 백업 project_t_before_step45b_20261215_0143.sql.gz)
 - 운영 검증: **u8 = 탈퇴 행**(deleted:8, 해시 64, reason other), **u9 = 재가입 행**(welcome 0, rejoin=1, 새작가9). 컷 1장(ep269·project 36, 원장 375 −1, 잔액 1 남음). 리포트 15 purge, 댓글 16 유지("탈퇴한 사용자"), 파일 episodes/269·avatars/8 삭제
