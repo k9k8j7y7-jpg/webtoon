@@ -1,13 +1,13 @@
 # 진행 상태 추적
 
-## 현재: 탈퇴 커밋 ③ 배포·검증 완료(4f5342f+4f8b6e3) → 도도 확인 대기, ⑤ 서버 로그 설정 "실행해" 대기 (2026-12-15)
+## 현재: 탈퇴 커밋 ③ 배포·검증 완료(4f5342f+4f8b6e3) + ⑤ 서버 로그 설정 적용 → 도도 확인 대기 (2026-12-15)
 
 - 215 방침 v2 화면(siteInfo 상호·대표·연락처·시행일 `policy_effective_date`), 약관 제11조 2항, 추가안 md 삭제
 - 216 마케팅 기본 "all"(운영 .env 키 없음 → 전체 공개), 후기 웹툰 일 3회, 관리자 용도별 "회원" 열
 - 217 로그인 동의 체크(`signup_consent` localStorage) → 가입 로그 consent=1
 - 봇 ④ `purge_user_works`·`nightly_withdraw_cleanup`(test DB 리허설 통과). 첫 nightly에 u8 1화 보정 예정
 - 업종 교차 확인 리포트 16·17(u1, 2패킷) 생성→삭제
-- ⑤ 대기: ~/backups/logcfg_20261215/ (apache rotate 150→13, journald MaxRetentionSec=90d) — 적용 전
+- ⑤ 적용(12-15 03:52): /etc/logrotate.d/apache rotate 13(weekly, 문법 검사 오류 0, 다음 회전 12-20경 → 13주 초과분 삭제), journald.conf.d/ezitoon.conf MaxRetentionSec=90d(재시작 active, 사용 494.9M). 백업 ~/backups/logcfg_20261215/*.bak
 
 ## (이전) 탈퇴 커밋 ② 배포·검증 완료(048051f) (2026-12-15)
 - 214-B /settings/withdraw + 설정 맨 아래 링크 + 랜딩 토스트(8초). u9 실제 탈퇴(not_using) → u8·u9 모두 탈퇴 행(같은 해시). 캡처 scripts/audit-screenshots/c2-214-*.png
