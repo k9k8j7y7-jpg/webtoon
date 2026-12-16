@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { Share2, Check } from 'lucide-react';
+import { Share2, Check, Flag } from 'lucide-react';
+import api from '../api/client';
+import ReportModal, { EPISODE_REPORT_REASONS } from '../components/ReportModal';
 import BubbleOverlay from '../components/BubbleOverlay';
 import SfxLayer from '../components/SfxLayer';
 import EffectLayer from '../components/EffectLayer';
@@ -124,6 +126,7 @@ export default function ViewerPage() {
   const [error, setError] = useState(null);
   const [likeInfo, setLikeInfo] = useState({ liked: false, like_count: 0 });
   const [fromExampleBusy, setFromExampleBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     const headers = {};
@@ -348,6 +351,21 @@ export default function ViewerPage() {
             <span className="font-semibold text-base sm:text-lg">{likeInfo.like_count || 0}</span>
           </button>
         </div>
+        {/* (222) 작품 신고 — 내 작품에는 안 보임 */}
+        {data.episode_id && !data.is_me && (
+          <button type="button" onClick={() => setReporting(true)} data-testid="viewer-report"
+            className="mt-6 flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-amber-300">
+            <Flag size={12} /> 작품 신고
+          </button>
+        )}
+        {reporting && (
+          <ReportModal
+            title="작품 신고"
+            reasons={EPISODE_REPORT_REASONS}
+            onClose={() => setReporting(false)}
+            onSubmit={(reason) => api.post(`/episodes/${data.episode_id}/report`, { reason })}
+          />
+        )}
       </div>
 
       {/* 댓글 */}

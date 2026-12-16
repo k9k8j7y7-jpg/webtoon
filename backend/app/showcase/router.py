@@ -315,6 +315,7 @@ def list_showcase_episodes(
             _title = f"{proj.title} · {ep_count}화"
 
         items.append({
+            "episode_id": ep.id,  # (222) 작품 신고용
             "share_token": ep.share_token,
             "title": _title,
             "genre": proj.genre,

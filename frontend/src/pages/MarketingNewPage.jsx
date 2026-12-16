@@ -4,6 +4,7 @@ import { ArrowLeft, Link2, Camera, Globe, MessageSquareQuote, X, Loader2, Sparkl
 import api from '../api/client';
 import InlinePacketConfirm from '../components/InlinePacketConfirm';
 import AutoTextarea from '../components/AutoTextarea';
+import UsageNotice from '../components/UsageNotice';
 import { KIND_OPTIONS, CHANNEL_CHIPS, PRICE_TIERS } from '../utils/marketingLabels';
 
 const inputCls = 'w-full px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-700 text-sm text-ink-black dark:text-white placeholder:text-gray-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-comic-orange';
@@ -279,6 +280,7 @@ export default function MarketingNewPage() {
               onConfirm={runAnalysis}
             />
           )}
+          <UsageNotice />
         </div>
       )}
     </div>

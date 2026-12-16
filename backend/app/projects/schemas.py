@@ -62,5 +62,6 @@ class EpisodeResponse(BaseModel):
     published_at: datetime | None = None
     share_token: str | None = None
     brief_public: bool = False
+    admin_locked: bool = False  # (220) 관리자 비공개 — 작가 재공개 차단
 
     model_config = {"from_attributes": True}

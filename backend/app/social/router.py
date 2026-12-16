@@ -55,6 +55,9 @@ def publish_episode(
     brief_public=true → 브리프도 함께 공개."""
     episode = _get_own_episode(db, episode_id, current_user)
 
+    if episode.admin_locked:  # (220) 관리자 비공개 — 문의 후 관리자가 잠금을 풀어야 공개 가능
+        raise HTTPException(status_code=403, detail="관리자 비공개 작품은 문의 후 공개할 수 있어요")
+
     if not current_user.nickname:
         raise HTTPException(status_code=400, detail="NICKNAME_REQUIRED")
 

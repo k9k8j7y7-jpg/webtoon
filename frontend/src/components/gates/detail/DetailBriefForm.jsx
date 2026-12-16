@@ -8,6 +8,7 @@ import api from '../../../api/client';
 import resolveUrl from '../../../utils/resolveUrl';
 import useGateLoad from '../../../hooks/useGateLoad';
 import DetailLoad from './DetailLoad';
+import UsageNotice from '../../UsageNotice';
 import { Camera, X, Sparkles, Globe, Loader2, Check } from 'lucide-react';
 
 const PHOTO_SLOTS = [
@@ -311,6 +312,7 @@ export default function DetailBriefForm({ projectId, episodeId, onRefresh, readO
           {busy === 'plan' ? <><Loader2 size={16} className="animate-spin" /> 기획안 만드는 중… (20초쯤)</> : <><Sparkles size={16} /> 상세페이지 기획안 만들기 · 무료</>}
         </button>
       )}
+      {!readOnly && <UsageNotice />}
     </div>
   );
 }

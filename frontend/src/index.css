@@ -61,6 +61,12 @@ body {
     linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
 }
 
+/* (219) 푸터 껍데기 — 페이지 루트의 min-h-screen이 푸터를 화면 밖으로 밀지 않게(레이어 밖이라 유틸보다 우선) */
+.site-shell-body > * {
+  min-height: 0;
+  flex: 1 0 auto;
+}
+
 /* ── 공용 유틸 클래스 ── */
 @layer components {
   .glass-card {

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Menu, Sparkles, Film, Share2 } from 'lucide-react';
+import { Menu, Sparkles, Film, Share2, Flag } from 'lucide-react';
+import api from '../api/client';
+import ReportModal, { EPISODE_REPORT_REASONS } from '../components/ReportModal';
 import BrandLogo from '../components/BrandLogo';
 import MobileDrawer from '../components/MobileDrawer';
 import AuthorLink from '../components/AuthorLink';
@@ -84,6 +86,7 @@ export default function LandingPage() {
   const { packets, unreadCount } = useHeaderCounts(user);
   const [scrolled, setScrolled] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null); // (222) 신고할 갤러리 작품
   const [activeTab, setActiveTab] = useState('전체');
   const [galleryData, setGalleryData] = useState({ short: [], series: [], ad: [] });
   const [allWorks, setAllWorks] = useState(null); // '전체' 탭 = 작가 공개작 전부(scope=all), 처음 열 때 로드
@@ -440,12 +443,27 @@ export default function LandingPage() {
                       <span className="flex items-center gap-1.5 shrink-0">
                         <span className="text-gray-300 text-xs">👁</span> {toon.view_count || 0}
                       </span>
+                      {toon.episode_id && (
+                        <button type="button" data-testid="card-report" aria-label={`${toon.title} 신고`} title="신고"
+                          onClick={(e) => { e.stopPropagation(); setReportTarget(toon); }}
+                          className="shrink-0 -m-1.5 p-1.5 flex items-center gap-1 text-[11px] text-gray-500 hover:text-amber-300">
+                          <Flag size={12} /> 신고
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               ))
             )}
           </div>
+          {reportTarget && (
+            <ReportModal
+              title="작품 신고"
+              reasons={EPISODE_REPORT_REASONS}
+              onClose={() => setReportTarget(null)}
+              onSubmit={(reason) => api.post(`/episodes/${reportTarget.episode_id}/report`, { reason })}
+            />
+          )}
         </section>
 
         {/* 8. Pricing Section */}

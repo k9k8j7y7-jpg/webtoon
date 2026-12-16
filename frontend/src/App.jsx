@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import api from './api/client';
@@ -34,6 +34,17 @@ import NotificationsPage from './pages/NotificationsPage';
 import QuickPage from './pages/QuickPage';
 import NotFoundPage from './pages/NotFoundPage';
 import LoadingScreen from './components/LoadingScreen';
+import SiteFooter from './components/SiteFooter';
+
+// (219) Layout·랜딩 밖 화면용 껍데기 — 본문이 짧아도 푸터가 첫 화면 바닥에 보이게(index.css .site-shell-body)
+function FooterShell({ dark = false, footerClass = '' }) {
+  return (
+    <div className="min-h-screen flex flex-col">
+      <div className="site-shell-body flex-1 flex flex-col"><Outlet /></div>
+      <SiteFooter dark={dark} className={footerClass} />
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -66,20 +77,31 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/login" element={user ? <Navigate to="/my" replace /> : <LoginPage />} />
-      <Route path="/login/callback/:provider" element={<OAuthCallbackPage />} />
       <Route path="/bubble-test" element={<BubbleTestPage />} />
-      <Route path="/privacy" element={<PrivacyPage />} />
-      <Route path="/terms" element={<TermsPage />} />
-      <Route path="/faq" element={<FaqPage />} />
-      <Route path="/view/:shareToken" element={<ViewerPage />} />
-      <Route path="/u/:nickname" element={<AuthorPage />} />
-      <Route path="/admin/*" element={<AdminPage />} />
+
+      <Route element={<FooterShell />}>
+        <Route path="/login" element={user ? <Navigate to="/my" replace /> : <LoginPage />} />
+        <Route path="/login/callback/:provider" element={<OAuthCallbackPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/faq" element={<FaqPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+
+      {/* 테마와 무관하게 항상 어두운 화면 */}
+      <Route element={<FooterShell dark />}>
+        <Route path="/view/:shareToken" element={<ViewerPage />} />
+        <Route path="/u/:nickname" element={<AuthorPage />} />
+        <Route path="/admin/*" element={<AdminPage />} />
+      </Route>
 
       {/* 랜딩 = 로그인 여부와 무관한 공개 홈(추천·전체 갤러리). 내 작품 대시보드는 /my */}
       <Route path="/" element={<LandingPage />} />
 
-      <Route path="/quick" element={<ProtectedRoute><QuickPage /></ProtectedRoute>} />
+      {/* 빠른 컷은 하단 고정 버튼이 있어 푸터 아래 여백을 더 둔다 */}
+      <Route element={<FooterShell dark footerClass="pb-32" />}>
+        <Route path="/quick" element={<ProtectedRoute><QuickPage /></ProtectedRoute>} />
+      </Route>
 
       <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route path="/my" element={<MyWorksPage />} />
@@ -100,8 +122,6 @@ function AppRoutes() {
         <Route path="/inquiries/new" element={<InquiryNewPage />} />
         <Route path="/inquiries/:inquiryId" element={<InquiryDetailPage />} />
       </Route>
-
-      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

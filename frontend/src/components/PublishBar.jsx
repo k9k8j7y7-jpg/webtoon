@@ -18,7 +18,7 @@ export default function PublishBar({ projectId, episodeId }) {
   useEffect(() => {
     let cancelled = false;
     api.get(`/projects/${projectId}/episodes/${episodeId}`)
-      .then(({ data }) => { if (!cancelled) { setState({ is_public: data.is_public, share_token: data.share_token, brief_public: data.brief_public }); setBriefPublic(!!data.brief_public); } })
+      .then(({ data }) => { if (!cancelled) { setState({ is_public: data.is_public, share_token: data.share_token, brief_public: data.brief_public, admin_locked: data.admin_locked }); setBriefPublic(!!data.brief_public); } })
       .catch((err) => { if (!cancelled) setError(err.response?.data?.detail || '공개 상태를 불러오지 못했어요'); });
     return () => { cancelled = true; };
   }, [projectId, episodeId]);
@@ -65,6 +65,18 @@ export default function PublishBar({ projectId, episodeId }) {
 
   if (!state) {
     return error ? <p className="text-xs font-bold text-red-500">{error}</p> : null;
+  }
+
+  // (220) 관리자 비공개 — 공개 버튼 대신 문의 안내
+  if (state.admin_locked) {
+    return (
+      <div data-testid="publish-locked" className="glass-card px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300 break-keep">
+          <Lock size={16} className="text-red-400 shrink-0" /> 관리자 비공개 작품은 문의 후 공개할 수 있어요
+        </p>
+        <Link to="/inquiries/new" className="flex items-center justify-center h-9 px-4 rounded-full text-xs font-bold bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300 no-underline shrink-0">문의하기</Link>
+      </div>
+    );
   }
 
   return (

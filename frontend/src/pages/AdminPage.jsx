@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, NavLink, Routes, Route } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/client';
+import AdminUnpublish from '../components/AdminUnpublish';
 
 /* ── 통계 카드 ────────────────────────────────── */
 function StatCard({ label, value, unit }) {
@@ -235,6 +236,7 @@ function GalleryTab() {
               <th className="text-right px-4 py-3 font-medium">조회</th>
               <th className="text-right px-4 py-3 font-medium">좋아요</th>
               <th className="text-center px-4 py-3 font-medium">URL</th>
+              <th className="text-center px-4 py-3 font-medium">운영 조치</th>
             </tr>
           </thead>
           <tbody>
@@ -329,12 +331,21 @@ function GalleryTab() {
                     <span className="text-gray-600 text-xs">—</span>
                   )}
                 </td>
+                <td className="px-4 py-3 text-center">
+                  <AdminUnpublish
+                    episodeId={ep.id}
+                    isPublic={ep.is_public}
+                    locked={ep.admin_locked}
+                    ownerIsAdmin={ep.owner_is_admin}
+                    onChanged={(data) => setEpisodes(prev => prev.map(e => e.id === ep.id ? { ...e, ...data } : e))}
+                  />
+                </td>
               </tr>
               );
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={11} className="px-4 py-12 text-center text-gray-500">
+                <td colSpan={12} className="px-4 py-12 text-center text-gray-500">
                   에피소드가 없습니다
                 </td>
               </tr>
@@ -1171,6 +1182,87 @@ const REPORT_FILTERS = [
 ];
 const REPORT_STATUS_LABEL = { open: '대기', resolved: '숨김', dismissed: '무시' };
 
+// (222) 작품 신고 — 작품 단위 묶음. 비공개 전환은 갤러리 관리와 같은 AdminUnpublish
+function EpisodeReportsSection({ filter }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState(null);
+
+  const load = useCallback(() => {
+    setError('');
+    api.get('/admin/episode-reports', { params: { status: filter } })
+      .then(({ data }) => setRows(data))
+      .catch(err => { console.error(err); setRows([]); setError('작품 신고를 불러오지 못했어요'); });
+  }, [filter]);
+
+  useEffect(() => { setRows(null); load(); }, [load]);
+
+  const dismiss = async (row) => {
+    setBusyId(row.episode_id);
+    setError('');
+    try {
+      await api.post(`/admin/episode-reports/${row.episode_id}/dismiss`);
+      load();
+    } catch (err) {
+      setError('처리 실패: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section data-testid="episode-reports" className="mb-10">
+      <h3 className="text-base font-bold text-white mb-3">작품 신고</h3>
+      {error && <p className="text-xs text-red-400 mb-2">{error}</p>}
+      {rows === null ? (
+        <p className="text-gray-500 text-sm">불러오는 중…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-gray-500 text-sm py-12 text-center bg-[#1a1a2e] rounded-xl border border-white/10">신고가 없습니다</p>
+      ) : (
+        <div className="space-y-3">
+          {rows.map(row => (
+            <div key={row.episode_id} data-testid={`episode-report-${row.episode_id}`} className="bg-[#1a1a2e] border border-white/10 rounded-xl p-4 flex flex-col sm:flex-row gap-4">
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">신고 {row.count}</span>
+                  {Object.entries(row.reasons).map(([reason, n]) => (
+                    <span key={reason} className="px-2 py-0.5 rounded bg-white/5 text-gray-300">{reason} {n}</span>
+                  ))}
+                  <span className="text-gray-500">{REPORT_STATUS_LABEL[row.status] || row.status}</span>
+                  {row.deleted ? <span className="text-gray-500">· 삭제된 작품</span>
+                    : !row.is_public && <span className="text-gray-500">· 비공개</span>}
+                </div>
+                <p className="text-sm text-white break-words">
+                  {row.title || `ep${row.episode_id}`}
+                  {row.is_public && row.share_token && (
+                    <a href={`/WEBTOON/view/${row.share_token}`} target="_blank" rel="noreferrer" className="ml-2 text-xs text-cyan-400 hover:underline">보기</a>
+                  )}
+                </p>
+                <div className="text-xs text-gray-500 flex flex-wrap gap-x-3">
+                  <span>작가: {row.owner.nickname || '(닉네임 없음)'} #{row.owner.id}</span>
+                  <span>최근 신고: {row.last_reported_at ? new Date(`${row.last_reported_at}Z`).toLocaleString('ko-KR') : '-'}</span>
+                </div>
+              </div>
+              <div className="flex flex-col items-start sm:items-center gap-2 shrink-0">
+                {!row.deleted && (
+                  <AdminUnpublish episodeId={row.episode_id} isPublic={row.is_public} locked={row.admin_locked}
+                    ownerIsAdmin={row.owner.is_admin} onChanged={load} />
+                )}
+                {row.status === 'open' && (
+                  <button onClick={() => dismiss(row)} disabled={busyId === row.episode_id}
+                    className="px-4 py-1.5 rounded-lg text-xs font-bold bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-50">
+                    무시
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ReportsTab() {
   const [filter, setFilter] = useState('open');
   const [rows, setRows] = useState(null);
@@ -1201,7 +1293,7 @@ function ReportsTab() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-bold text-white">댓글 신고</h2>
+        <h2 className="text-xl font-bold text-white">신고</h2>
         <div className="flex gap-1">
           {REPORT_FILTERS.map(f => (
             <button
@@ -1217,6 +1309,9 @@ function ReportsTab() {
         </div>
       </div>
 
+      <EpisodeReportsSection filter={filter} />
+
+      <h3 className="text-base font-bold text-white mb-3">댓글 신고</h3>
       {rows === null ? (
         <p className="text-gray-500 text-sm">불러오는 중…</p>
       ) : rows.length === 0 ? (

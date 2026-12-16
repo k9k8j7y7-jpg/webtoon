@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.admin.deps import require_admin
 from app.auth.deps import get_current_user, get_optional_user
-from app.comments.models import Comment, CommentReport, UserBlock
+from app.comments.models import Comment, CommentReport, EpisodeReport, UserBlock
 from app.database import get_db
 from app.projects.models import Episode, Project
 from app.social.service import author_payload, notify
@@ -22,6 +22,7 @@ router = APIRouter(tags=["comments"])
 MAX_BODY = 500
 PAGE_SIZE = 30
 REPORT_REASONS = {"spam": "스팸·광고", "abuse": "욕설·비방", "sexual": "음란·선정", "other": "기타"}
+EPISODE_REPORT_REASONS = {**REPORT_REASONS, "copyright": "저작권"}  # (222) 작품 신고 = 댓글 사유 + 저작권
 BLOCKED_DETAIL = "작성할 수 없어요"
 
 
@@ -248,6 +249,29 @@ def report_comment(
     return {"reported": True}
 
 
+@router.post("/episodes/{episode_id}/report")
+def report_episode(
+    episode_id: int,
+    req: ReportCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """(222) 작품 신고 — 공개 작품만, 1인 1작품 1회(다시 눌러도 같은 응답)."""
+    if req.reason not in EPISODE_REPORT_REASONS:
+        raise HTTPException(status_code=400, detail="신고 사유를 선택해 주세요")
+    ep, proj = _public_episode(db, episode_id, current_user)
+    if proj.user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="내 작품은 신고할 수 없어요")
+    ep_id = ep.id
+    db.add(EpisodeReport(episode_id=ep_id, reporter_id=current_user.id, reason=req.reason))
+    try:
+        db.commit()
+        logger.info("episode_report ep=%s by=%s reason=%s", ep_id, current_user.id, req.reason)
+    except IntegrityError:  # 이미 신고함 — 같은 결과로 응답
+        db.rollback()
+    return {"reported": True}
+
+
 # ── 차단 (작가 → 사용자) ─────────────────────────────────────
 
 class BlockRequest(BaseModel):
@@ -389,3 +413,58 @@ def admin_resolve_report(
     db.commit()
     logger.info("report resolve comment=%s action=%s reports=%s by=%s", comment_id, req.action, updated, admin.id)
     return {"comment_id": comment_id, "comment_status": comment.status, "reports_updated": updated}
+
+
+# ── 관리자: 작품 신고 처리 (222) ─────────────────────────────
+
+@router.get("/admin/episode-reports")
+def admin_list_episode_reports(
+    status: str = Query("open", pattern="^(open|resolved|dismissed|all)$"),
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """작품 신고를 작품 단위로 묶어 반환. 비공개 전환은 POST /admin/episodes/{id}/unpublish(220) 재사용."""
+    q = (
+        db.query(EpisodeReport, Episode, Project, User)
+        .join(Episode, Episode.id == EpisodeReport.episode_id)
+        .join(Project, Project.id == Episode.project_id)
+        .join(User, User.id == Project.user_id)
+    )
+    if status != "all":
+        q = q.filter(EpisodeReport.status == status)
+    grouped: dict[int, dict] = {}
+    for r, ep, proj, owner in q.order_by(EpisodeReport.created_at.desc()).all():
+        g = grouped.setdefault(ep.id, {
+            "episode_id": ep.id,
+            "title": ep.title or ("" if proj.is_default else proj.title),
+            "share_token": ep.share_token,
+            "is_public": bool(ep.is_public),
+            "admin_locked": bool(ep.admin_locked),
+            "deleted": ep.deleted_at is not None or proj.deleted_at is not None,
+            "owner": {"id": owner.id, "nickname": owner.nickname, "is_admin": bool(owner.is_admin)},
+            "count": 0,
+            "reasons": {},
+            "status": r.status,
+            "last_reported_at": r.created_at.isoformat() if r.created_at else None,
+        })
+        g["count"] += 1
+        label = EPISODE_REPORT_REASONS.get(r.reason, r.reason)
+        g["reasons"][label] = g["reasons"].get(label, 0) + 1
+        if r.status == "open":
+            g["status"] = "open"
+    return sorted(grouped.values(), key=lambda x: (x["status"] != "open", -x["count"]))
+
+
+@router.post("/admin/episode-reports/{episode_id}/dismiss")
+def admin_dismiss_episode_reports(
+    episode_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """작품 신고 무시 — 열린 신고만 dismissed. 작품 상태는 그대로."""
+    updated = db.query(EpisodeReport).filter(
+        EpisodeReport.episode_id == episode_id, EpisodeReport.status == "open"
+    ).update({EpisodeReport.status: "dismissed"}, synchronize_session=False)
+    db.commit()
+    logger.info("episode_report dismiss ep=%s reports=%s by=%s", episode_id, updated, admin.id)
+    return {"episode_id": episode_id, "reports_updated": updated}

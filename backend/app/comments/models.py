@@ -37,6 +37,23 @@ class CommentReport(Base):
     __table_args__ = (UniqueConstraint("comment_id", "reporter_id", name="uk_report"),)
 
 
+class EpisodeReport(Base):
+    """작품 신고 (step46) — comment_reports와 같은 구조, 1인 1작품 1회."""
+    __tablename__ = "episode_reports"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    episode_id = Column(BigInteger, nullable=False)
+    reporter_id = Column(BigInteger, nullable=False)
+    reason = Column(String(30), nullable=False)
+    status = Column(
+        Enum("open", "resolved", "dismissed", name="episode_report_status_enum"),
+        nullable=False, default="open", server_default="open",
+    )
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("episode_id", "reporter_id", name="uk_episode_report"),)
+
+
 class UserBlock(Base):
     """작가가 특정 사용자를 차단 — 차단된 사용자는 그 작가 작품에 댓글·답글 불가."""
     __tablename__ = "user_blocks"

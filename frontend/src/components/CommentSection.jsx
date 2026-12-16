@@ -1,56 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { MessageCircle, CornerDownRight, Flag, Trash2, Ban, X } from 'lucide-react';
+import { MessageCircle, CornerDownRight, Flag, Trash2, Ban } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { Avatar } from './AuthorLink';
 import NicknameModal from './NicknameModal';
+import ReportModal, { COMMENT_REPORT_REASONS } from './ReportModal';
 import { triggerPushNudge } from './PushNudgeBanner';
 import timeAgo from '../utils/timeAgo';
 
 // 뷰어 하단 댓글 영역 — 뷰어처럼 항상 다크 고정 색상
 const MAX_BODY = 500;
-const REPORT_REASONS = [
-  { value: 'spam', label: '스팸·광고' },
-  { value: 'abuse', label: '욕설·비방' },
-  { value: 'sexual', label: '음란·선정' },
-  { value: 'other', label: '기타' },
-];
-
-function ReportModal({ onClose, onSubmit }) {
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60 p-4">
-      <div className="w-full max-w-sm bg-[#141a2e] border border-white/10 rounded-2xl shadow-2xl p-5 text-white">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-base font-bold">댓글 신고</h3>
-          <button onClick={onClose} className="p-1 text-gray-400 hover:text-white"><X size={18} /></button>
-        </div>
-        <div className="space-y-2">
-          {REPORT_REASONS.map((r) => (
-            <label key={r.value} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border cursor-pointer ${reason === r.value ? 'border-cyan-400/60 bg-cyan-500/10' : 'border-white/10'}`}>
-              <input type="radio" name="report-reason" value={r.value} checked={reason === r.value} onChange={() => setReason(r.value)} className="accent-cyan-400" />
-              <span className="text-sm">{r.label}</span>
-            </label>
-          ))}
-        </div>
-        <div className="mt-4 flex gap-2">
-          <button onClick={onClose} className="flex-1 h-10 rounded-full text-sm font-bold bg-white/10 text-gray-300">취소</button>
-          <button
-            onClick={async () => { setBusy(true); await onSubmit(reason); setBusy(false); }}
-            disabled={!reason || busy}
-            className="flex-1 h-10 rounded-full text-sm font-bold bg-red-500/80 text-white disabled:opacity-40"
-          >
-            신고하기
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
 
 function CommentInput({ placeholder, onSubmit, autoFocus, onCancel, compact }) {
   const [text, setText] = useState('');
@@ -186,15 +146,7 @@ export default function CommentSection({ episodeId }) {
     }
   };
 
-  const report = async (reason) => {
-    try {
-      await api.post(`/comments/${reportTarget.id}/report`, { reason });
-      setReportTarget(null);
-      alert('신고했어요. 운영팀이 확인할게요.');
-    } catch (err) {
-      alert(err.response?.data?.detail || '신고하지 못했어요');
-    }
-  };
+  const report = (reason) => api.post(`/comments/${reportTarget.id}/report`, { reason });
 
   const renderComment = (c, isReply) => {
     const gone = c.status !== 'visible';
@@ -304,7 +256,7 @@ export default function CommentSection({ episodeId }) {
         </button>
       )}
 
-      {reportTarget && <ReportModal onClose={() => setReportTarget(null)} onSubmit={report} />}
+      {reportTarget && <ReportModal title="댓글 신고" reasons={COMMENT_REPORT_REASONS} onClose={() => setReportTarget(null)} onSubmit={report} />}
       {nicknamePending && (
         <NicknameModal
           confirmLabel="저장하고 등록"

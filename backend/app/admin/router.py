@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import date, datetime
 
@@ -14,6 +15,8 @@ from app.storyboard.models import GenerationLog
 from app.packets.service import grant_packets
 from app.notices.models import Notice
 from app.payments.service import PENDING_ORDER_TTL_MINUTES, expire_pending_orders
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -94,6 +97,8 @@ def list_all_episodes(
             "like_count": ep.like_count,
             "is_example": bool(ep.is_example),
             "brief_public": bool(ep.brief_public),
+            "admin_locked": bool(ep.admin_locked),
+            "owner_is_admin": bool(user.is_admin),
             "owner_nickname": user.nickname or user.display_name or f"u{user.id}",
         }
         for ep, proj, user in eps_with_user
@@ -165,6 +170,9 @@ def toggle_featured(
     if not episode:
         raise HTTPException(status_code=404, detail="Episode not found")
 
+    if req.featured and episode.admin_locked:  # (220) 추천이 잠금을 우회해 다시 공개하지 않게
+        raise HTTPException(status_code=409, detail="관리자 비공개 작품이에요. 먼저 잠금을 해제하세요")
+
     valid_categories = {"short", "series", "ad"}
     if req.featured and req.showcase_category and req.showcase_category not in valid_categories:
         raise HTTPException(status_code=400, detail=f"Invalid category: {req.showcase_category}")
@@ -192,6 +200,88 @@ def toggle_featured(
         "showcase_category": episode.showcase_category,
         "share_token": episode.share_token,
     }
+
+
+# ── (220) 관리자 비공개 ──────────────────────────────────────
+
+UNPUBLISH_REASONS = {"copyright": "저작권", "inappropriate": "부적절", "false_ad": "허위광고", "other": "기타"}
+
+
+class AdminUnpublishRequest(BaseModel):
+    reason: str
+
+
+def _episode_with_owner(db: Session, episode_id: int) -> tuple[Episode, User]:
+    row = (
+        db.query(Episode, User)
+        .join(Project, Project.id == Episode.project_id)
+        .join(User, User.id == Project.user_id)
+        .filter(Episode.id == episode_id, Episode.deleted_at == None, Project.deleted_at == None)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Episode not found")
+    return row[0], row[1]
+
+
+@router.post("/episodes/{episode_id}/unpublish")
+def admin_unpublish(
+    episode_id: int,
+    req: AdminUnpublishRequest,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """운영 정책 비공개: 공개·추천·갤러리에서 내리고 공유 링크 무효 + 재공개 잠금 + 작가 인앱 알림.
+    운영자 작품(랜딩·예시)은 링크가 끊기면 안 되므로 대상에서 제외한다."""
+    if req.reason not in UNPUBLISH_REASONS:
+        raise HTTPException(status_code=400, detail="사유를 선택해 주세요")
+    episode, owner = _episode_with_owner(db, episode_id)
+    if owner.is_admin:
+        raise HTTPException(status_code=409, detail="운영자 작품은 작품 화면에서 비공개로 바꿔 주세요")
+    if episode.admin_locked:
+        raise HTTPException(status_code=409, detail="이미 비공개 처리된 작품이에요")
+    if not episode.is_public:
+        raise HTTPException(status_code=409, detail="공개된 작품이 아니에요")
+
+    from app.comments.models import EpisodeReport
+    from app.social.service import notify
+
+    label = UNPUBLISH_REASONS[req.reason]
+    episode.is_public = False
+    episode.featured = False
+    episode.showcase = False  # 레거시 미러
+    episode.is_example = False
+    episode.share_token = None
+    episode.admin_locked = True
+    reports = db.query(EpisodeReport).filter(
+        EpisodeReport.episode_id == episode.id, EpisodeReport.status == "open"
+    ).update({EpisodeReport.status: "resolved"}, synchronize_session=False)
+    notify(
+        db, owner.id, type="admin_unpublish",
+        title=f"운영 정책에 따라 비공개 처리됐어요({label})",
+        body=f"'{episode.title or '제목 없는 작품'}' · 다시 공개하려면 문의해 주세요",
+        link="/inquiries/new",
+    )
+    db.commit()
+    logger.info("admin_unpublish ep=%s by=%s reason=%s reports=%s", episode_id, admin.id, req.reason, reports)
+    return {
+        "id": episode_id, "is_public": False, "featured": False, "is_example": False,
+        "share_token": None, "admin_locked": True, "reports_resolved": reports,
+    }
+
+
+@router.post("/episodes/{episode_id}/unlock")
+def admin_unlock(
+    episode_id: int,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """관리자 비공개 잠금 해제 — 비공개 상태는 유지, 작가가 직접 다시 공개할 수 있게 된다(새 공유 링크)."""
+    episode, _owner = _episode_with_owner(db, episode_id)
+    episode.admin_locked = False
+    db.commit()
+    logger.info("admin_unlock ep=%s by=%s", episode_id, admin.id)
+    return {"id": episode_id, "admin_locked": False}
 
 
 # ── 예시 작품 토글 ──────────────────────────────────────────

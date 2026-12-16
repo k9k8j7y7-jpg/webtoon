@@ -8,6 +8,7 @@ import api from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
 import { Sparkles, RefreshCw, Check, ChevronDown, ChevronUp, X, Camera, Loader2, BarChart3, MessageSquareQuote, ArrowLeft } from 'lucide-react';
 import AutoTextarea from '../AutoTextarea';
+import UsageNotice from '../UsageNotice';
 import { AD_PURPOSES, AD_MOODS, styleKo } from '../../utils/adBriefLabels';
 
 // ref_brief API 응답 → 폼 state 매핑
@@ -925,6 +926,7 @@ export default function AdBriefForm({ projectId, episodeId, gateStatus, onBriefD
         >
           {generating ? <><RefreshCw size={14} className="animate-spin" /> 기획안 만드는 중...</> : <><Sparkles size={14} /> 광고 기획안 만들기</>}
         </button>
+        <UsageNotice />
       </div>
 
       {/* ── 기획안 결과 ── */}
