@@ -114,6 +114,7 @@ export default function TermsPage() {
           </ol>
 
           <p className="font-bold" data-testid="terms-effective">부칙: 2026년 9월 9일 시행, {SITE_INFO.policy_effective_date || '(개정 시행일 미정)'} 개정 시행</p>
+          <p>개정 내용: 타인 저작물 모방 생성 금지 항목과 생성물 판매·재배포 금지 조항 추가</p>
         </div>
       </div>
     </div>
