@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import SITE_INFO from '../config/siteInfo';
 
 export default function TermsPage() {
   return (
@@ -112,7 +113,7 @@ export default function TermsPage() {
             <li>본 약관은 대한민국 법률에 따라 해석되며, 분쟁에 관한 소송은 민사소송법상의 관할 법원에 제기합니다.</li>
           </ol>
 
-          <p className="font-bold">부칙: 본 약관은 2026년 9월 9일부터 시행합니다.</p>
+          <p className="font-bold" data-testid="terms-effective">부칙: 2026년 9월 9일 시행, {SITE_INFO.policy_effective_date || '(개정 시행일 미정)'} 개정 시행</p>
         </div>
       </div>
     </div>

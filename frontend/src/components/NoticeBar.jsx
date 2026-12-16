@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { X, Info, AlertTriangle, Wrench, Megaphone } from 'lucide-react';
 import api from '../api/client';
+import SITE_INFO from '../config/siteInfo';
+import { getPolicyNotice } from '../utils/policyNotice';
 
 const ICONS = {
   info: Info,
@@ -16,15 +19,17 @@ const STYLES = {
   update: 'bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
 };
 
+// 닫은 공지 — 쉼표로 여러 개 기억(예전 값은 번호 하나). 하나만 기억하면 다른 공지를 닫을 때 먼저 닫은 공지가 되살아난다
+const DISMISSED_KEY = 'dismissed_notice_id';
+const readDismissed = () => (localStorage.getItem(DISMISSED_KEY) || '').split(',').filter(Boolean);
+
 export default function NoticeBar() {
-  const [notice, setNotice] = useState(null);
-  const [dismissed, setDismissed] = useState(false);
+  const [notice, setNotice] = useState(null); // 관리자 공지(서버)
+  const [dismissed, setDismissed] = useState(readDismissed);
 
   useEffect(() => {
     api.get('/notices/active').then(({ data }) => {
       if (!data) return;
-      const dismissedId = localStorage.getItem('dismissed_notice_id');
-      if (dismissedId === String(data.id)) return;
       // (111) 시행일 + 30일 경과 자동 숨김
       if (data.created_at) {
         const age = Date.now() - new Date(data.created_at).getTime();
@@ -34,22 +39,31 @@ export default function NoticeBar() {
     }).catch(() => {});
   }, []);
 
-  if (!notice || dismissed) return null;
+  const visible = [getPolicyNotice(SITE_INFO.policy_effective_date), notice]
+    .filter((n) => n && !dismissed.includes(String(n.id)));
 
+  const handleDismiss = (id) => {
+    const next = [...new Set([...readDismissed(), String(id)])].slice(-10);
+    localStorage.setItem(DISMISSED_KEY, next.join(','));
+    setDismissed(next);
+  };
+
+  return visible.map((n) => <Bar key={n.id} notice={n} onDismiss={() => handleDismiss(n.id)} />);
+}
+
+function Bar({ notice, onDismiss }) {
   const Icon = ICONS[notice.notice_type] || Info;
   const style = STYLES[notice.notice_type] || STYLES.info;
 
-  const handleDismiss = () => {
-    localStorage.setItem('dismissed_notice_id', String(notice.id));
-    setDismissed(true);
-  };
-
   return (
-    <div className={`border-b px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold ${style}`}>
+    <div data-testid="notice-bar" className={`border-b px-4 py-2 flex items-center justify-center gap-2 text-sm font-bold ${style}`}>
       <Icon size={16} className="shrink-0" />
-      <span>{notice.title}</span>
+      <span className="break-keep">
+        {notice.title}
+        {notice.link && <> · <Link to={notice.link} className="underline underline-offset-2 whitespace-nowrap">보기</Link></>}
+      </span>
       {notice.body && <span className="font-normal hidden md:inline">— {notice.body}</span>}
-      <button onClick={handleDismiss} className="ml-2 p-0.5 rounded hover:bg-black/10 transition-colors shrink-0">
+      <button onClick={onDismiss} aria-label="공지 닫기" className="ml-2 p-0.5 rounded hover:bg-black/10 transition-colors shrink-0">
         <X size={14} />
       </button>
     </div>
