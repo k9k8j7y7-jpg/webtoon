@@ -5,6 +5,7 @@
 
 - load_episode_for_user: 에피소드 로더 (project_id 주면 소속까지 확인)
 - get_cut_for_user / load_episode_of: 컷·장소·제품 ID로 들어오는 엔드포인트용
+- get_character_for_user: 캐릭터 ID로 들어오는 쓰기 엔드포인트용 (218)
 """
 
 from fastapi import HTTPException
@@ -51,3 +52,49 @@ def get_cut_for_user(db: Session, cut_id: str, user_id: int):
         raise HTTPException(status_code=404, detail="Cut not found")
     episode = load_episode_of(db, cut.episode_id, user_id, "Cut")
     return cut, episode
+
+
+def get_character_for_user(db: Session, character_id: int, user_id: int):
+    """(218) 캐릭터 쓰기 가드. 남의 것·프리셋·삭제된 작품에만 남은 캐릭터는 404.
+
+    소유자 = 캐릭터가 만들어진 에피소드(episode_id)의 프로젝트 주인.
+    project_id로 판정하면 안 된다 — 프리셋 복제본은 project_id가 시스템 프로젝트(7)로 남는다.
+    미삭제 = 원래 에피소드가 살아 있거나, 다른 살아 있는 내 작품에 연결돼 있거나(다음 화로 승계),
+    캐릭터의 프로젝트가 살아 있거나, 내 라이브러리(user_id)에 있는 경우.
+    """
+    from app.characters.models import Character, EpisodeCharacter
+
+    not_found = HTTPException(status_code=404, detail="Character not found")
+    character = db.query(Character).filter(Character.id == character_id).first()
+    if not character:
+        raise not_found
+    owned = (
+        db.query(Episode.id)
+        .join(Project, Project.id == Episode.project_id)
+        .filter(Episode.id == character.episode_id, Project.user_id == user_id)
+        .first()
+    )
+    if not owned:
+        raise not_found
+    if character.user_id == user_id:
+        return character
+    live_project = db.query(Project.id).filter(
+        Project.id == character.project_id, Project.user_id == user_id, Project.deleted_at.is_(None)
+    ).first()
+    if live_project:
+        return character
+    live_episode = (
+        db.query(Episode.id)
+        .join(Project, Project.id == Episode.project_id)
+        .outerjoin(EpisodeCharacter, EpisodeCharacter.episode_id == Episode.id)
+        .filter(
+            (Episode.id == character.episode_id) | (EpisodeCharacter.character_id == character.id),
+            Episode.deleted_at.is_(None),
+            Project.user_id == user_id,
+            Project.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not live_episode:
+        raise not_found
+    return character

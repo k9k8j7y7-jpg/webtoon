@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func as sa_func, text
 
 from app.database import get_db
+from app.admin.deps import require_admin
 from app.auth.deps import get_current_user
 from app.users.models import User
+from app.projects.access import get_character_for_user
 from app.projects.models import Project, Episode
 from app.characters.models import Character, CharacterImage, CharacterOutfit, EpisodeCharacter
 from app.characters.service import generate_character_sheets, build_character_description, build_appearance_en, extract_appearance_from_photos
@@ -434,9 +436,7 @@ async def update_character(
     current_user: User = Depends(get_current_user),
 ):
     """캐릭터 조건 수정. 이미지 재생성은 별도."""
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
 
     # name은 외형 무관 — appearance_en 재생성 불필요
     if body.name is not None:
@@ -498,9 +498,7 @@ async def regenerate_character(
     set_api_purpose("character")
     set_api_user(current_user.id)
 
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
 
     # 실사 캐릭터는 시트 재생성 불가
     if character.is_photo_real:
@@ -560,9 +558,7 @@ async def upload_character_photos(
     is_photo_real=true + consent_given=true일 때 실사 캐릭터로 설정.
     Returns: 업로드 URL 배열 + 추출된 구조화 필드 JSON.
     """
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
 
     # 실사 캐릭터 동의 검증
     if is_photo_real and not consent_given:
@@ -659,9 +655,7 @@ async def replace_character_photos(
     current_user: User = Depends(get_current_user),
 ):
     """실사 캐릭터 사진 교체 (기존 사진 대체)."""
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
     if not character.is_photo_real:
         raise HTTPException(status_code=400, detail="실사 캐릭터만 사진 교체가 가능합니다")
 
@@ -720,9 +714,7 @@ async def delete_character_photos(
     current_user: User = Depends(get_current_user),
 ):
     """캐릭터 실사진 삭제."""
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
 
     character.reference_photos = None
     db.commit()
@@ -1118,9 +1110,7 @@ async def delete_character(
     current_user: User = Depends(get_current_user),
 ):
     """캐릭터 삭제. episode_characters 연결 0건인 경우에만 허용."""
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
 
     # 연결 에피소드 확인
     linked_episodes = (
@@ -1173,9 +1163,7 @@ async def promote_character(
     current_user: User = Depends(get_current_user),
 ):
     """캐릭터를 내 라이브러리에 승격 (user_id 설정)."""
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
     character.user_id = current_user.id
     db.commit()
     return {"promoted": True, "character_id": character_id, "user_id": current_user.id}
@@ -1268,7 +1256,7 @@ async def get_character_link_info(
 @router.post("/characters/backfill-appearance")
 async def backfill_appearance_en(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    admin: User = Depends(require_admin),  # (218) 전 회원 캐릭터 대상 — 관리자만
 ):
     """appearance_en이 NULL인 캐릭터에 대해 description 기반 초안 생성."""
     from app.adapters.gemini import generate_text, AI_TOKENS_SHORT
