@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from app.prompts.safety_rules import NO_IMITATION_EN
+from app.prompts.safety_rules import cut_rules, rules_in_prompt
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -152,13 +152,13 @@ def _diff_pct(a: Image.Image, b: Image.Image, region: Image.Image) -> float:
     return round(changed.histogram()[255] * 100.0 / total, 3)
 
 
-def build_prompt(style_prompt: str, appearances: list[str], note: str | None) -> str:
+def build_prompt(style_prompt: str, appearances: list[str], note: str | None, has_product: bool = False) -> str:
     parts = [INPAINT_INSTRUCTION.strip(), f"Style: {style_prompt}."]
     apps = [a for a in appearances if a]
     if apps:
         parts.append("Characters in this image: " + " | ".join(apps) + ".")
     parts.append("Do not add any new text, letters or logos.")
-    parts.append(NO_IMITATION_EN + ".")  # (221)
+    parts.append(cut_rules(has_product) + ".")  # (221) 제품 등록 작품은 제품 라벨 예외
     if note:
         parts.append(f"Fix request: {note}")
     if not note or any(w in note.lower() for w in _HAND_WORDS):
@@ -173,6 +173,7 @@ async def run_inpaint(cut_id: str, box: dict, note: str | None, user_id: int, db
     from app.projects.models import Episode
     from app.styles.models import Style, STYLE_PRESETS
     from app.characters.models import Character, EpisodeCharacter
+    from app.products.models import Product
     from app.images.service import _load_image_bytes
     from app.storage import upload_image
     from app.adapters.openai_image import get_openai_image_adapter
@@ -195,7 +196,9 @@ async def run_inpaint(cut_id: str, box: dict, note: str | None, user_id: int, db
     style_prompt = style.prompt_snippet if style else STYLE_PRESETS["korean_webtoon"]["prompt"]
     chars = (db.query(Character).join(EpisodeCharacter, EpisodeCharacter.character_id == Character.id)
              .filter(EpisodeCharacter.episode_id == episode.id).all())
-    prompt = build_prompt(style_prompt, [c.appearance_en or "" for c in chars], note)
+    has_product = db.query(Product.id).filter(Product.episode_id == episode.id).first() is not None
+    prompt = build_prompt(style_prompt, [c.appearance_en or "" for c in chars], note, has_product)
+    logger.info("prompt_rules inpaint cut=%s %s", cut_id, rules_in_prompt(prompt))
 
     inputs = build_inputs(img_bytes, box)
     if force_error:

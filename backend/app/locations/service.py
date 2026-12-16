@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.locations.models import Location, LocationImage
 from app.adapters.gemini_image import get_image_adapter
 from app.adapters.safety import error_code, user_facing_error
+from app.prompts.safety_rules import cut_rules, rules_in_prompt
 from app.adapters.gemini import generate_text, AI_TOKENS_SHORT
 
 settings = get_settings()
@@ -320,9 +321,11 @@ async def convert_photo_to_illustration(
         f"Background illustration, detailed environment art. "
         f"{spatial_desc}. "
         f"{style_prompt}. "
+        f"{cut_rules(False)}. "  # (221)
         f"No characters, environment only, clean line art, flat cel shading, "
         f"hand-drawn webtoon background panel."
     )
+    logger.info("prompt_rules location_photo %s", rules_in_prompt(gen_prompt))
 
     result = await adapter.generate_image(prompt=gen_prompt, aspect_ratio=aspect_ratio)
 

@@ -7,7 +7,7 @@
 - step46 운영 적용(백업 ~/backups/project_t_before_step46b_20261216_0149.sql.gz). 롤백은 코드 먼저 → step46_down.sql
 - 검증 작품 ep274(testuser1 빠른 컷, project 35, 1패킷) — 공개→신고→관리자 비공개→잠금 해제→비공개로 복구. 캡처 scripts/audit-screenshots/b-*.png(scripts/capture-b.mjs, gitignore)
 - 커밋 C(221·224·225) 배포·검증 완료(04a641e):
-  - 221 `prompts/safety_rules.py` — 모사·로고 금지를 컷(전 트랙·직접 쓴 프롬프트)·캐릭터 시트·상세페이지에, 모사 금지를 부분 수정에. 생성 직전 로그 `prompt_rules`. **미적용: 장소 배경·제품 시트·모션(Veo)**
+  - 221 `prompts/safety_rules.py` — 모사·로고 금지를 컷(전 트랙·직접 쓴 프롬프트)·캐릭터 시트·상세페이지에, 생성 직전 로그 `prompt_rules`. C-2에서 장소 배경·장소 사진 변환·제품 시트·부분 수정까지 같은 문장(`cut_rules`, 제품 라벨 예외). **미적용: 모션(Veo)**
   - 224 `adapters/safety.py` — Gemini 안전 설정 4종 MEDIUM, 차단 전용 안내(`error_code=safety_blocked`), 작업 오류 원문 노출 제거(전 트랙). 모션(Veo)은 REST라 차단 구분 없음
   - 225 사진 올리기 API는 전부 `consent_given` 필수(400), 공용 `PhotoConsent.jsx`(Gate3 2곳 + 상세 준비 "실사 사진으로"). 실사 사진 **교체** API는 최초 동의 기준(새 체크 없음)
   - 검증 작품 ep281(testuser1 빠른 컷, 비공개, 1패킷). 임시 ep277~280·282 삭제. 캡처 scripts/audit-screenshots/c-22*.png

@@ -15,7 +15,7 @@ from google.genai import types
 from app.config import get_settings
 from app.adapters.base import ImageAdapter, ImageResult
 from app.adapters.safety import SafetyBlockedError, with_safety
-from app.prompts.safety_rules import NO_IMITATION_EN, NO_LOGO_EN, rules_in_prompt
+from app.prompts.safety_rules import cut_rules, rules_in_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ class GeminiImageAdapter(ImageAdapter):
             "multi-pose layout, turnaround sheet, or multiple copies of the character. "
             "Single character, single pose, single frame"
         )
-        rules = f"{NO_LOGO_EN}. {NO_IMITATION_EN}"  # (221) 시트 2장 공통
+        rules = cut_rules(False)  # (221) 시트 2장 공통
 
         # ── 1. 정면 (single_char 지시 포함) ──
         front_prompt = (
@@ -181,8 +181,10 @@ class GeminiImageAdapter(ImageAdapter):
         prompt = (
             f"Background illustration, detailed environment art. "
             f"{location_description}. {style_prompt}. "
+            f"{cut_rules(False)}. "  # (221)
             f"No characters, environment only, wide shot, detailed background."
         )
+        logger.info("prompt_rules location %s", rules_in_prompt(prompt))
         return await self.generate_image(prompt=prompt, aspect_ratio=aspect_ratio)
 
 

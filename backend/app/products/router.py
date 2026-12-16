@@ -14,6 +14,7 @@ from app.projects.models import Project, Episode
 from app.products.models import Product, ProductPhoto, PRODUCT_PHOTO_KINDS
 from app.storage import upload_image, LOCAL_STORAGE_DIR
 from app.adapters.gemini_image import get_image_adapter
+from app.prompts.safety_rules import cut_rules, rules_in_prompt
 from app.styles.models import Style, STYLE_PRESETS
 from app.packets.service import require_packets, charge_packets
 from app.storyboard.models import GenerationLog
@@ -421,9 +422,11 @@ async def generate_product_sheet(
         f"Only change the rendering style to illustration. "
         f"{product_desc}.{features_text} "
         f"{style_prompt}. "
+        f"{cut_rules(True)}. "  # (221) 제품 자기 라벨은 예외
         f"Clean detailed product illustration, no characters, no extra text, "
         f"white background."
     )
+    logger.info("prompt_rules product_sheet %s", rules_in_prompt(gen_prompt))
     result = await adapter.generate_image(
         prompt=gen_prompt,
         reference_images=[ref_bytes],
