@@ -218,9 +218,17 @@ async def get_character(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    """소유자 = 전체 / 프리셋 = 전체(실사 사진 제외) / 남의 것은 공개 작품에 쓰인 경우만 이름·시트 / 그 외 404."""
+    try:
+        character = get_character_for_user(db, character_id, current_user.id)
+        owned = True
+    except HTTPException:
+        character = db.query(Character).filter(Character.id == character_id).first()
+        if not character or not (character.is_preset or _used_in_public_work(character_id, db)):
+            raise
+        owned = False
+    if not owned and not character.is_preset:
+        return _character_public(character)
 
     ep_count = (
         db.query(sa_func.count(EpisodeCharacter.episode_id))
@@ -228,7 +236,40 @@ async def get_character(
         .scalar()
     )
 
-    return _character_detail(character, ep_count, db)
+    detail = _character_detail(character, ep_count, db)
+    if not owned:
+        detail["reference_photos"] = None
+    return detail
+
+
+def _used_in_public_work(character_id: int, db: Session) -> bool:
+    """공개 중(미삭제) 작품에 연결된 캐릭터인지."""
+    return (
+        db.query(Episode.id)
+        .join(EpisodeCharacter, EpisodeCharacter.episode_id == Episode.id)
+        .join(Project, Project.id == Episode.project_id)
+        .filter(
+            EpisodeCharacter.character_id == character_id,
+            Episode.is_public.is_(True),
+            Episode.deleted_at.is_(None),
+            Project.deleted_at.is_(None),
+        )
+        .first()
+        is not None
+    )
+
+
+def _character_public(character: Character) -> dict:
+    """(218-2) 소유자가 아닌 사람에게 주는 최소 정보 — 이름·시트만. 올린 사진 주소(/photos/)는 절대 넣지 않는다."""
+    return {
+        "id": character.id,
+        "name": character.name,
+        "images": [
+            {"type": img.type, "label": img.label, "url": img.image_url}
+            for img in character.images
+            if "/photos/" not in (img.image_url or "")
+        ],
+    }
 
 
 def _planning_character(episode: Episode | None, ref_key: str) -> dict | None:
@@ -1128,20 +1169,8 @@ async def delete_character(
             },
         )
 
-    # 스토리지 파일 삭제
-    import os
-    from app.storage import LOCAL_STORAGE_DIR
-    for img in character.images:
-        if img.image_url and img.image_url.startswith("/storage/"):
-            file_path = os.path.join(LOCAL_STORAGE_DIR, img.image_url[len("/storage/"):])
-            if os.path.isfile(file_path):
-                os.remove(file_path)
-    for outfit in character.outfits:
-        for oi in outfit.images:
-            if oi.image_url and oi.image_url.startswith("/storage/"):
-                file_path = os.path.join(LOCAL_STORAGE_DIR, oi.image_url[len("/storage/"):])
-                if os.path.isfile(file_path):
-                    os.remove(file_path)
+    urls = {img.image_url for img in character.images}
+    urls |= {oi.image_url for outfit in character.outfits for oi in outfit.images}
 
     # DB 연쇄 삭제 (raw SQL — ORM eager-loaded 관계와 StaleDataError 방지)
     for outfit in character.outfits:
@@ -1150,6 +1179,26 @@ async def delete_character(
     db.execute(text("DELETE FROM character_images WHERE character_id = :cid"), {"cid": character_id})
     db.execute(text("DELETE FROM characters WHERE id = :cid"), {"cid": character_id})
     db.commit()
+
+    # 스토리지 파일 삭제 (218-2) — 복제본은 원본과 이미지 주소를 공유하므로,
+    # 행을 지운 뒤에도 같은 주소를 쓰는 캐릭터가 남아 있으면 파일은 그대로 둔다
+    import os
+    from app.storage import LOCAL_STORAGE_DIR
+    for url in urls:
+        if not url or not url.startswith("/storage/"):
+            continue
+        still_used = db.execute(
+            text(
+                "SELECT (SELECT COUNT(*) FROM character_images WHERE image_url = :u) "
+                "+ (SELECT COUNT(*) FROM outfit_images WHERE image_url = :u)"
+            ),
+            {"u": url},
+        ).scalar()
+        if still_used:
+            continue
+        file_path = os.path.join(LOCAL_STORAGE_DIR, url[len("/storage/"):])
+        if os.path.isfile(file_path):
+            os.remove(file_path)
 
     return {"deleted": True, "character_id": character_id}
 
@@ -1233,10 +1282,8 @@ async def get_character_link_info(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """캐릭터 연결 정보 — 재생성 경고 표시용."""
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    """캐릭터 연결 정보 — 재생성 경고 표시용. 소유자만(연결된 작품 번호가 나가므로)."""
+    get_character_for_user(db, character_id, current_user.id)  # (218-2) 소유자·삭제 가드
 
     linked = (
         db.query(EpisodeCharacter.episode_id)
