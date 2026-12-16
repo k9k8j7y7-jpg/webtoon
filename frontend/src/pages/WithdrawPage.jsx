@@ -1,4 +1,4 @@
-// 회원 탈퇴(214-B) — 지시서-탈퇴-보완2.md. 진입: 설정 맨 아래 작은 링크 "회원 탈퇴"
+// 회원 탈퇴(214-B) — 지시서-탈퇴-보완2.md. 진입: 설정 "로그인 계정" 상자 마지막 줄 "회원 탈퇴 →"
 // 흐름: preview → (사유 칩·체크) → [탈퇴하기] → 인라인 확인 → DELETE /users/me → 로그아웃(서버 호출 생략) → 랜딩 + 토스트
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -139,13 +139,14 @@ export default function WithdrawPage() {
           ) : (
             <div className="rounded-xl border border-gray-300 dark:border-night-border p-3 space-y-2" data-testid="withdraw-confirm">
               <p className="text-sm font-bold text-gray-800 dark:text-gray-100">되돌릴 수 없어요</p>
+              {/* (보완 3) 강조 반전 — 탈퇴는 테두리만, 취소를 채움 */}
               <div className="flex gap-2">
                 <button type="button" onClick={doWithdraw} disabled={busy} data-testid="withdraw-final"
-                  className="flex-1 py-2.5 rounded-xl text-sm font-bold bg-gray-800 text-white dark:bg-white dark:text-gray-900 disabled:opacity-60 flex items-center justify-center gap-1">
+                  className="flex-1 py-2.5 rounded-xl text-sm font-medium bg-transparent border border-gray-300 dark:border-white/20 text-gray-500 dark:text-gray-400 disabled:opacity-60 flex items-center justify-center gap-1">
                   {busy && <Loader2 size={14} className="animate-spin" />} 정말 탈퇴
                 </button>
-                <button type="button" onClick={() => setConfirming(false)} disabled={busy}
-                  className="flex-1 py-2.5 rounded-xl text-sm font-bold bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300">
+                <button type="button" onClick={() => setConfirming(false)} disabled={busy} data-testid="withdraw-cancel"
+                  className="flex-1 py-2.5 rounded-xl text-sm font-bold bg-gray-800 text-white dark:bg-white dark:text-gray-900 disabled:opacity-60">
                   취소
                 </button>
               </div>
