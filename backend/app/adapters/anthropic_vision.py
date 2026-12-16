@@ -9,6 +9,7 @@ import json
 import logging
 import time
 
+from app.adapters.safety import SafetyBlockedError
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,8 @@ async def analyze_reference_ad(
             except Exception:
                 pass
 
+            if response.stop_reason == "refusal":  # (224) Anthropic 기본 필터 거절
+                raise SafetyBlockedError("anthropic", "refusal")
             raw_text = response.content[0].text.strip()
             parsed = _parse_json(raw_text)
             if parsed is not None:
@@ -154,6 +157,8 @@ def _call_claude_json_sync(system_prompt, content, *, model, max_tokens, timeout
         )
     except Exception:
         pass
+    if response.stop_reason == "refusal":  # (224) Anthropic 기본 필터 거절
+        raise SafetyBlockedError("anthropic", "refusal")
     raw_text = response.content[0].text.strip() if response.content else ""
     return _parse_json(raw_text), raw_text, response
 

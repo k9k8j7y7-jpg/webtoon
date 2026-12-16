@@ -4,7 +4,8 @@
  * 형식·장소·연출 강도 숨김. 승인 → 완성 (섹션 = 컷 자동 생성)
  */
 import { useState, useCallback, useRef } from 'react';
-import api, { pollJob } from '../../../api/client';
+import api, { pollJob, safetyNotice } from '../../../api/client';
+import PhotoConsent from '../../PhotoConsent';
 import resolveUrl from '../../../utils/resolveUrl';
 import useGateLoad from '../../../hooks/useGateLoad';
 import DetailLoad from './DetailLoad';
@@ -128,10 +129,11 @@ export default function DetailPrepare({ projectId, episodeId, onRefresh, readOnl
       await pollJob(data.job_id);
       await load();
     } catch (err) {
-      setError(err.response?.data?.detail || '캐릭터를 만들지 못했어요');
+      setError(safetyNotice(err) || err.response?.data?.detail || '캐릭터를 만들지 못했어요');
     } finally { setBusy(''); }
   };
 
+  const [photoConsent, setPhotoConsent] = useState(false); // (225) 체크해야 실사 사진을 올릴 수 있음
   const handlePhotoReal = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -142,7 +144,7 @@ export default function DetailPrepare({ projectId, episodeId, onRefresh, readOnl
       const charId = stub.data.id;
       const formData = new FormData();
       formData.append('files', file);
-      await api.post(`/characters/${charId}/photos?is_photo_real=true&consent_given=true`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await api.post(`/characters/${charId}/photos?is_photo_real=true&consent_given=${photoConsent}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       await load();
     } catch (err) {
       setError(err.response?.data?.detail || '사진을 올리지 못했어요');
@@ -223,11 +225,12 @@ export default function DetailPrepare({ projectId, episodeId, onRefresh, readOnl
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50 transition-colors">
                   {busy === 'create' ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} 새로 만들기 · 2패킷
                 </button>
-                <button onClick={() => photoInputRef.current?.click()} disabled={!!busy}
+                <button onClick={() => photoInputRef.current?.click()} disabled={!!busy || !photoConsent} data-testid="detail-photo-real"
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/40 disabled:opacity-50 transition-colors">
                   {busy === 'photo' ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />} 실사 사진으로
                 </button>
                 <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoReal} />
+                <PhotoConsent checked={photoConsent} onChange={setPhotoConsent} disabled={!!busy} className="w-full" />
               </div>
             )}
           </>

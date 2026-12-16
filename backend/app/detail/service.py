@@ -23,6 +23,7 @@ from app.projects.models import Episode
 from app.storage import upload_image
 from app.packets.service import charge_packets
 from app.prompts.detail_page import build_detail_prompt, section_text, CHARACTER_ON
+from app.prompts.safety_rules import rules_in_prompt
 from app.workflow.gate import get_idea_brief
 
 logger = logging.getLogger(__name__)
@@ -260,6 +261,7 @@ async def generate_detail_section(
 
     adapter = get_openai_image_adapter()
     prompt = _prompt(False)
+    logger.info("prompt_rules cut=%s purpose=detail_page %s", cut.cut_id, rules_in_prompt(prompt))  # (221)
     result = await adapter.generate_image(prompt=prompt, reference_images=refs or None,
                                           reference_labels=labels or None, aspect_ratio=DETAIL_ASPECT)
     chk = inspect_detail_image(result.image_bytes, section, product, character)

@@ -13,6 +13,7 @@ import time
 from google import genai
 from google.genai import types
 
+from app.adapters.safety import SafetyBlockedError, with_safety
 from app.config import get_settings
 
 settings = get_settings()
@@ -33,7 +34,7 @@ AI_TOKENS_LONG = 16384     # 대본, 콘티, 바이블 등 긴 응답
 def get_client() -> genai.Client:
     global _client
     if _client is None:
-        _client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        _client = with_safety(genai.Client(api_key=settings.GEMINI_API_KEY))  # (224) 직접 호출하는 곳까지 한 번에
     return _client
 
 
@@ -96,6 +97,9 @@ async def generate_text(
                 pass
 
             last_error = e
+            if isinstance(e, SafetyBlockedError) and not e.retryable:
+                logger.warning("generate_text %s", e)
+                break
             if attempt <= MAX_RETRIES:
                 logger.warning("generate_text attempt %d failed: %s — retrying in %ds", attempt, e, RETRY_DELAY)
                 await asyncio.sleep(RETRY_DELAY)

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import api, { pollJob } from '../../api/client';
+import api, { pollJob, safetyNotice } from '../../api/client';
 import { MyHowMadeCard } from '../HowMadeCard';
 import InpaintModal from './InpaintModal';
 import JobProgress from '../JobProgress';
@@ -356,6 +356,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
           done: result.progress?.done || 0,
           total: result.progress?.total || 0,
           failed: result.failed,
+          notice: safetyNotice(result),
         });
       }
     } catch (err) {
@@ -365,7 +366,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
       }
     }
   };
@@ -391,7 +392,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
       }
     }
   };
@@ -688,7 +689,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요. (패킷은 차감되지 않았습니다)');
       }
     } finally {
       setSavingStoryboard(false);
@@ -1180,6 +1181,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
             <p className="text-xs text-amber-600 dark:text-amber-500 mt-1">
               실패한 컷은 아래에서 개별 재생성할 수 있습니다.
             </p>
+            {partialResult.notice && <p className="text-xs font-bold text-red-600 dark:text-red-400 mt-1">{partialResult.notice}</p>}
           </div>
         )}
 

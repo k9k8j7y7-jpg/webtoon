@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.adapters.safety import SafetyBlockedError
 from app.auth.deps import get_current_user
 from app.users.models import User
 from app.projects.models import Episode
@@ -134,6 +135,8 @@ async def analyze_ref_brief(
             system_prompt=SYSTEM_PROMPT,
             user_prompt=USER_PROMPT,
         )
+    except SafetyBlockedError:
+        raise  # (224) 안전 차단은 전용 안내 그대로
     except Exception as e:
         logger.error("ref_brief failed for ep %d: %s", episode_id, e)
         raise HTTPException(
@@ -271,6 +274,8 @@ async def review_toon(
     try:
         t, src = await generate_review_toon(current_user.id, review_text=review_text, image=image,
                                             product_name=product_name)
+    except SafetyBlockedError:
+        raise  # (224) 안전 차단은 전용 안내 그대로
     except Exception as e:
         logger.error("review_toon failed user=%d: %s", current_user.id, e)
         raise HTTPException(status_code=422, detail="후기를 웹툰으로 바꾸지 못했어요. 다시 해 보세요")

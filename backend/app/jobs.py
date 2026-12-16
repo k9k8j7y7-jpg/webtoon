@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 from fastapi import BackgroundTasks
 
+from app.adapters.safety import error_code, user_facing_error
+
 
 @dataclass
 class Job:
@@ -23,6 +25,7 @@ class Job:
     progress: dict = field(default_factory=lambda: {"done": 0, "total": 0})
     result: Any = None
     error: str | None = None
+    error_code: str | None = None  # (224) safety_blocked = 안전 정책 차단
     failed: list = field(default_factory=list)  # 실패한 cut_id 목록
     created_at: str = ""
     owner_id: int | None = None  # (203) 폴링 소유자 확인 — None이면 확인 생략(하위호환)
@@ -35,6 +38,7 @@ class Job:
             "progress": self.progress,
             "result": self.result,
             "error": self.error,
+            "error_code": self.error_code,
             "failed": self.failed,
         }
 
@@ -110,7 +114,8 @@ async def run_job_async(job_id: str, coro: Coroutine):
             job.status = "completed"
     except Exception as e:
         logger.error("Job %s failed: %s", job_id, e, exc_info=True)
-        job.error = str(e)
+        job.error = user_facing_error(e)  # (224) 외부 API·DB 원문은 로그에만
+        job.error_code = error_code(e)
         job.status = "failed"
     finally:
         job.updated_at = _now()

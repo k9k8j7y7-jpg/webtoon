@@ -12,6 +12,7 @@ import time
 
 from app.config import get_settings
 from app.adapters.base import ImageAdapter, ImageResult
+from app.adapters.safety import SafetyBlockedError, is_openai_block
 
 logger = logging.getLogger(__name__)
 
@@ -166,7 +167,8 @@ class OpenAIImageAdapter(ImageAdapter):
                 except Exception:
                     pass
 
-                last_error = e
+                # (224) OpenAI 기본 필터 차단 — 전용 안내로 구분
+                last_error = SafetyBlockedError("openai", e.code) if is_openai_block(e) else e
                 if attempt <= MAX_RETRIES:
                     logger.warning(
                         "OpenAI generate_image attempt %d failed: %s — retrying in %ds",
@@ -208,6 +210,8 @@ class OpenAIImageAdapter(ImageAdapter):
                 )
             except Exception:
                 pass
+            if is_openai_block(e):  # (224)
+                raise SafetyBlockedError("openai", e.code) from e
             raise
         duration_ms = int((time.time() - t0) * 1000)
         img_data = base64.b64decode(response.data[0].b64_json)

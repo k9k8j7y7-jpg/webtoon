@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import api, { pollJob } from '../../api/client';
+import api, { pollJob, safetyNotice } from '../../api/client';
 import JobProgress from '../JobProgress';
 import InlinePacketConfirm from '../InlinePacketConfirm';
+import PhotoConsent from '../PhotoConsent';
 import ErrorBoundary from '../ErrorBoundary';
 import useGateLoad from '../../hooks/useGateLoad';
 import { GateSkeleton, GateLoadError } from '../GateLoadFallback';
@@ -182,7 +183,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     } finally {
       setGeneratingSheet(null);
@@ -397,6 +398,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 0 } });
       const jobResult = await pollJob(data.job_id, setJob);
       setJob(null);
+      setError(safetyNotice(jobResult) || '');
       setStyleChanged(false);
       setCacheBuster(Date.now());
       await loadAssets();
@@ -412,7 +414,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     }
   };
@@ -423,8 +425,9 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     try {
       const { data } = await api.post(`/projects/${projectId}/episodes/${episodeId}/locations`);
       setJob({ job_id: data.job_id, status: 'processing', progress: { done: 0, total: 0 } });
-      await pollJob(data.job_id, setJob);
+      const jobResult = await pollJob(data.job_id, setJob);
       setJob(null);
+      setError(safetyNotice(jobResult) || '');
       setStyleChanged(false);
       setCacheBuster(Date.now());
       await loadAssets();
@@ -435,7 +438,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     }
   };
@@ -485,6 +488,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
   const [charPhotoExtracted, setCharPhotoExtracted] = useState(false); // 사진 추출 안내 표시
   const [usePhotoReference, setUsePhotoReference] = useState(false);
   const [charPhotoError, setCharPhotoError] = useState(''); // 사진 업로드 에러 (카드 내 표시)
+  const [photoReadConsent, setPhotoReadConsent] = useState(false); // (225) 외형 읽기용 동의 — 실사 캐릭터 동의(consent_given)와 별개, 저장 안 함
 
   // is_animal은 백엔드가 게이트1 판정 규칙(story/service._is_animal_character)으로 내려줌
   const openCharEditor = (c, overrides = {}) => {
@@ -506,6 +510,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
     });
     setCharPhotoExtracted(false);
     setCharPhotoError('');
+    setPhotoReadConsent(false);
     setUsePhotoReference(false);
   };
 
@@ -534,7 +539,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       for (const file of files) formData.append('files', file);
       const isAnimal = editingChar?.is_animal ?? false;
       const isPhotoReal = editingChar?.is_photo_real ?? false;
-      const consentGiven = editingChar?.consent_given ?? false;
+      const consentGiven = isPhotoReal ? (editingChar?.consent_given ?? false) : photoReadConsent;
       const { data } = await api.post(
         `/characters/${charId}/photos?is_animal=${isAnimal}&is_photo_real=${isPhotoReal}&consent_given=${consentGiven}`,
         formData,
@@ -663,7 +668,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     }
   };
@@ -779,7 +784,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setLocError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     }
   };
@@ -818,7 +823,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setLocError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     }
   };
@@ -840,7 +845,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setLocError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     } finally {
       setUploadingPhotoLocId(null);
@@ -860,7 +865,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
       if (err.response?.status === 402 && detail?.message) {
         // (197) 402 안내는 상단 토스트(api/client → Layout) 하나로
       } else {
-        setLocError('생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
+        setLocError(safetyNotice(err) || '생성이 잠시 지연되고 있어요. 다시 시도해 주세요.');
       }
     } finally {
       setReconvertingLocId(null);
@@ -1733,15 +1738,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                     </label>
                     {editingChar.is_photo_real && (
                       <div className="space-y-2 pl-5">
-                        <label className="flex items-start gap-2 text-[10px] text-gray-600 dark:text-gray-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={editingChar.consent_given || false}
-                            onChange={e => updateCharField('consent_given', e.target.checked)}
-                            className="rounded border-blue-300 dark:border-blue-600 mt-0.5"
-                          />
-                          <span className="font-bold">사람 사진은 초상권 동의를 받았으며, 캐릭터·로고 이미지는 사용 권한을 보유하고 있습니다</span>
-                        </label>
+                        <PhotoConsent checked={editingChar.consent_given || false} onChange={v => updateCharField('consent_given', v)} />
                         {!editingChar.consent_given && (
                           <p className="text-[10px] text-red-500 dark:text-red-400 font-bold">동의 체크 후 사진을 업로드할 수 있습니다</p>
                         )}
@@ -1751,16 +1748,19 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                       </div>
                     )}
 
-                    {/* 사진 업로드 — 실사 캐릭터는 동의 체크 후에만 활성화 */}
+                    {/* 사진 업로드 — 동의 체크 후에만 활성화 (225: 외형 읽기도 동일) */}
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold text-gray-500 dark:text-gray-400">
                         참고 사진 <span className="font-normal">(1~3장 — 외형을 자동으로 읽어옵니다)</span>
                       </label>
-                      {editingChar.is_photo_real && !editingChar.consent_given ? (
+                      {!editingChar.is_photo_real && !(editingChar.reference_photos?.length > 0) && (
+                        <PhotoConsent checked={photoReadConsent} onChange={setPhotoReadConsent} disabled={uploadingCharPhoto} />
+                      )}
+                      {(editingChar.is_photo_real ? !editingChar.consent_given : (!photoReadConsent && !(editingChar.reference_photos?.length > 0))) ? (
                         <div className="flex items-center gap-2 px-3 py-2 border border-dashed border-gray-300 dark:border-zinc-600 rounded-lg opacity-50">
                           <Camera size={12} className="text-gray-400" />
                           <span className="text-xs font-bold text-gray-400 dark:text-gray-500">
-                            초상권 동의를 먼저 체크하세요
+                            사진 동의를 먼저 체크하세요
                           </span>
                         </div>
                       ) : editingChar.reference_photos?.length > 0 ? (

@@ -6,7 +6,7 @@
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import api, { pollJob } from '../../../api/client';
+import api, { pollJob, safetyNotice } from '../../../api/client';
 import resolveUrl from '../../../utils/resolveUrl';
 import useGateLoad from '../../../hooks/useGateLoad';
 import DetailLoad from './DetailLoad';
@@ -54,7 +54,8 @@ export default function DetailComplete({ projectId, episodeId, readOnly }) {
     try {
       const { data } = await api.post(`/projects/${projectId}/episodes/${episodeId}/generate`);
       setAllJob({ done: 0, total: data.total_cuts });
-      await pollJob(data.job_id, (j) => { if (j.progress) setAllJob(j.progress); loadCuts().catch(() => {}); });
+      const job = await pollJob(data.job_id, (j) => { if (j.progress) setAllJob(j.progress); loadCuts().catch(() => {}); });
+      setError(safetyNotice(job) || '');
       await loadCuts();
     } catch (err) {
       setError(err.response?.data?.detail || err.message || '생성 중 문제가 생겼어요 — 실패한 섹션은 차감되지 않았어요');

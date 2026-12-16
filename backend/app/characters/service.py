@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.characters.models import Character, CharacterImage, CharacterOutfit, EpisodeCharacter
 from app.adapters.gemini_image import get_image_adapter
+from app.adapters.safety import error_code, user_facing_error
 
 settings = get_settings()
 from app.adapters.gemini import generate_text, parse_ai_json, AI_TOKENS_SHORT
@@ -18,7 +19,7 @@ from app.images.service import _load_image_bytes
 from app.storage import upload_image
 from app.jobs import get_job, update_job
 from app.database import SessionLocal
-from app.packets.service import charge_packets, refund_packets
+from app.packets.service import charge_packets
 
 logger = logging.getLogger(__name__)
 
@@ -300,7 +301,7 @@ async def generate_character_sheets(
             results.append({"ref_key": ref_key, "name": name, "status": "generated"})
 
         except Exception as e:
-            results.append({"ref_key": ref_key, "name": name, "status": "failed", "error": str(e)})
+            results.append({"ref_key": ref_key, "name": name, "status": "failed", "error": user_facing_error(e), "error_code": error_code(e)})
 
         # Job 진행률 업데이트
         job = get_job(job_id)

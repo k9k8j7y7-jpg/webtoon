@@ -12,6 +12,8 @@ import logging
 from datetime import datetime, timezone
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+
+from app.prompts.safety_rules import NO_IMITATION_EN
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -156,6 +158,7 @@ def build_prompt(style_prompt: str, appearances: list[str], note: str | None) ->
     if apps:
         parts.append("Characters in this image: " + " | ".join(apps) + ".")
     parts.append("Do not add any new text, letters or logos.")
+    parts.append(NO_IMITATION_EN + ".")  # (221)
     if note:
         parts.append(f"Fix request: {note}")
     if not note or any(w in note.lower() for w in _HAND_WORDS):

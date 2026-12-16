@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.adapters.safety import SafetyBlockedError
 from app.auth.deps import get_current_user
 from app.database import get_db
 from app.projects.models import Episode
@@ -114,6 +115,8 @@ async def create_detail_plan(
             product_name=brief["product_name"], features=brief["features"], usage=brief["usage"],
             web_info=brief["web_info"], target=brief["target"], tone=brief["tone"], extra=brief["extra"],
         )
+    except SafetyBlockedError:
+        raise  # (224) 안전 차단은 전용 안내 그대로
     except Exception as e:
         logger.error("detail plan failed: ep=%d %s", ep.id, e, exc_info=True)
         raise HTTPException(status_code=502, detail="기획안을 만들지 못했어요 — 잠시 후 다시 눌러 주세요")

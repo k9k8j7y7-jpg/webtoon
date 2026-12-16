@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.locations.models import Location, LocationImage
 from app.adapters.gemini_image import get_image_adapter
+from app.adapters.safety import error_code, user_facing_error
 from app.adapters.gemini import generate_text, AI_TOKENS_SHORT
 
 settings = get_settings()
@@ -188,7 +189,7 @@ async def generate_location_images(
                 results.append({"ref_key": ref_key, "name": name, "status": "generated"})
 
             except Exception as e:
-                results.append({"ref_key": ref_key, "name": name, "status": "failed", "error": str(e)})
+                results.append({"ref_key": ref_key, "name": name, "status": "failed", "error": user_facing_error(e), "error_code": error_code(e)})
 
         job = get_job(job_id)
         if job:

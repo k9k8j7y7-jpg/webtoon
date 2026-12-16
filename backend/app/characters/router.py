@@ -601,9 +601,9 @@ async def upload_character_photos(
     """
     character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
 
-    # 실사 캐릭터 동의 검증
-    if is_photo_real and not consent_given:
-        raise HTTPException(status_code=400, detail="초상권 동의가 필요합니다")
+    # (225) 동의 확인 — 실사 캐릭터뿐 아니라 "사진에서 외형 읽기"도 필수
+    if not consent_given:
+        raise HTTPException(status_code=400, detail="본인 또는 동의받은 사람의 사진인지 먼저 체크해 주세요")
 
     if len(files) > 3:
         raise HTTPException(status_code=400, detail="최대 3장까지 가능합니다")

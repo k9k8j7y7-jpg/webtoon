@@ -5,6 +5,8 @@
 근거: scratch/detail3 — 제목·본문 4/4 정확, 글이 그림 안에 역할별 배치 (도도 "원하던 게 이거").
 """
 
+from app.prompts.safety_rules import NO_IMITATION_KO, NO_LOGO_KO
+
 # 3차 요청문 그대로 (+ 제품 라벨·다른 포장 금지 — 지시서 1단계)
 DETAIL_REQUEST = (
     "다음 내용을 한국 웹툰 스타일의 상품 상세페이지 한 섹션(세로 2:3)으로 디자인해줘. "
@@ -37,7 +39,8 @@ def build_detail_prompt(
     strict: bool = False,
     user_note: str | None = None,
 ) -> str:
-    parts = [f"Style: {style_prompt}", DETAIL_REQUEST, LABEL_ONLY, CHARACTER_ON if character else CHARACTER_OFF]
+    parts = [f"Style: {style_prompt}", DETAIL_REQUEST, LABEL_ONLY, NO_LOGO_KO, NO_IMITATION_KO,
+             CHARACTER_ON if character else CHARACTER_OFF]
     if palette:
         parts.append("강조색: " + ", ".join(str(c) for c in palette[:3]))
     if user_note:

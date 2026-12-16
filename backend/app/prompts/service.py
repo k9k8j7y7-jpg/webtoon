@@ -4,6 +4,8 @@ PRD 4.4: 프롬프트 프리셋 + 캐릭터 시트 앵커 + 장소 레퍼런스 
 A-2/A-3: 캐릭터 앵커링 최우선, 프롬프트 순서 재조정.
 """
 
+from app.prompts.safety_rules import cut_rules
+
 # ── 프롬프트 조각 상수 ──
 APPEARANCE_ANCHOR = "MUST keep these features exactly in every illustration"
 PLACEMENT_COMMON_SENSE = (
@@ -85,7 +87,7 @@ def build_cut_prompt(
 
     # 프롬프트 오버라이드 체크
     if cut_spec.get("prompt_override"):
-        return cut_spec["prompt_override"]
+        return f'{cut_spec["prompt_override"]}. {cut_rules(bool(product_desc))}'  # (221) 직접 쓴 프롬프트에도 공통 금지 지시
 
     parts = []
 
@@ -222,12 +224,8 @@ def build_cut_prompt(
             "or brand marks in the background. Words in the scene description are descriptive only "
             "and must not appear as lettering"
         )
-        # (167) 옷·신발·소품의 타사 로고 금지 — 배경 글자 금지가 옷·소품엔 안 먹힘 (바레튼 나이키)
-        parts.append(
-            "No real-world brand logos, trademarks, or brand names anywhere — clothing, shoes, bags, "
-            "bottles, equipment and signage must be generic and unbranded"
-            + (" (the advertised product keeps its own label exactly as in its reference image)" if product_desc else "")
-        )
+    # ── 3.2.2. 타사 로고(167) + 기존 캐릭터·실존 인물 모사(221) 금지 — 전 트랙 ──
+    parts.append(cut_rules(bool(product_desc)))
 
     # ── 3.3. 연출 효과 (drama.py에서 생성된 extra_prompt) ──
     if extra_prompt:

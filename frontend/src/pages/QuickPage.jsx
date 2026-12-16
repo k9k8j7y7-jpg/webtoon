@@ -70,6 +70,15 @@ function QuickHeader({ balance }) {
   );
 }
 
+// (224) 오류 원문 대신 화면용 문장만 — 작업 실패는 서버가 정리한 문장, 통신·서버 오류는 일반 안내
+const QUICK_FAIL = '만들지 못했어요. 잠시 후 다시 시도해 주세요 · 패킷은 빠지지 않았어요';
+function quickError(err, fallback = QUICK_FAIL) {
+  const detail = err.response?.data?.detail;
+  if (typeof detail === 'string' && err.response.status < 500) return detail;
+  if (!err.response && !err.isAxiosError && err.message) return err.message;
+  return fallback;
+}
+
 export default function QuickPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -183,7 +192,7 @@ export default function QuickPage() {
       } else if (err.response?.status === 409) {
         setError('이미 생성 중입니다. 잠시 후 다시 시도해주세요.');
       } else {
-        setError(err.response?.data?.detail || err.message || '생성에 실패했어요. 다시 시도해주세요.');
+        setError(quickError(err));
       }
     } finally {
       setGenerating(false);
@@ -204,7 +213,7 @@ export default function QuickPage() {
       window.dispatchEvent(new Event('packets:refresh'));
     } catch (err) {
       if (err.response?.status !== 402) {
-        setError(err.message || '재생성에 실패했어요.');
+        setError(quickError(err));
       }
     } finally {
       setGenerating(false);
@@ -236,7 +245,7 @@ export default function QuickPage() {
     } catch (err) {
       setToast('');
       setExpanding(false);
-      setError(err.response?.data?.detail || err.message || '확장 실패');
+      setError(quickError(err, '이어서 만들지 못했어요. 잠시 후 다시 시도해 주세요'));
     }
   };
 

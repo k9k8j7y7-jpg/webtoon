@@ -43,6 +43,17 @@ export default api;
 // job 저장소는 서버 메모리라 재시작되면 job이 사라진다(404) — 호출부는 err.jobLost로 판별
 export const JOB_LOST_MESSAGE = '서버가 재시작되어 진행 상태를 확인할 수 없어요 — 생성된 컷을 다시 불러옵니다';
 
+// (224) 안전 정책 차단이면 전용 안내 문장, 아니면 null — 작업 실패(err)·부분 실패(job.result의 항목) 공용
+export const SAFETY_BLOCKED = 'safety_blocked';
+export function safetyNotice(errOrJob) {
+  if (errOrJob?.code === SAFETY_BLOCKED) return errOrJob.message;
+  const d = errOrJob?.response?.data?.detail; // 작업이 아닌 바로 응답하는 API(400)
+  if (typeof d === 'string' && d.startsWith('안전 정책에 걸려')) return d;
+  const r = errOrJob?.result;
+  const items = [...(r?.cuts || []), ...(r?.characters || []), ...(r?.locations || [])];
+  return items.find((x) => x.error_code === SAFETY_BLOCKED)?.error || null;
+}
+
 // Job 폴링 헬퍼 — 안전장치 포함
 export async function pollJob(jobId, onProgress, intervalMs = 2000) {
   const MAX_POLLS = 1800; // ~60분
@@ -57,7 +68,8 @@ export async function pollJob(jobId, onProgress, intervalMs = 2000) {
       firstFailureAt = null; // 성공 시 리셋
       onProgress?.(data);
       if (data.status === 'completed' || data.status === 'completed_partial') return data;
-      if (data.status === 'failed') throw new Error(data.error || 'Job failed');
+      // (224) 서버가 화면용 문장으로 바꿔 준 안내. code=safety_blocked면 안전 정책 차단
+      if (data.status === 'failed') throw Object.assign(new Error(data.error || '만들지 못했어요. 잠시 후 다시 시도해 주세요'), { code: data.error_code });
     } catch (err) {
       const status = err.response?.status;
       if (status === 404) throw Object.assign(new Error(JOB_LOST_MESSAGE), { jobLost: true });

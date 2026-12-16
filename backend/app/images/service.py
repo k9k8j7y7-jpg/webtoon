@@ -16,6 +16,8 @@ from app.projects.models import Episode, ProjectMemory
 from app.adapters.gemini_image import get_image_adapter
 from app.adapters.openai_image import get_openai_image_adapter
 from app.prompts.service import build_cut_prompt
+from app.prompts.safety_rules import rules_in_prompt
+from app.adapters.safety import error_code, user_facing_error
 from app.storage import upload_image, LOCAL_STORAGE_DIR
 from app.jobs import get_job, update_job
 from app.packets.service import charge_packets
@@ -675,6 +677,8 @@ async def generate_cut_image(
     logger.info("Cut %s prompt sha1=%s len=%d ref_labels=%s", cut.cut_id,
                 _hl.sha1(prompt.encode("utf-8")).hexdigest()[:12], len(prompt), ref_labels)
 
+    logger.info("prompt_rules cut=%s purpose=%s %s", cut.cut_id, _ep_purpose, rules_in_prompt(prompt))  # (221)
+
     # 6. 이미지 생성 (레퍼런스 주입 + 앵커링!)
     result = await adapter.generate_image(
         prompt=prompt,
@@ -979,7 +983,7 @@ async def generate_all_cuts(
                 if cut:
                     cut.status = "pending"
                     db.commit()
-                results.append({"cut_id": cut_id, "error": str(e)})
+                results.append({"cut_id": cut_id, "error": user_facing_error(e), "error_code": error_code(e)})
                 failed_cuts.append(cut_id)
                 consecutive_failures += 1
 

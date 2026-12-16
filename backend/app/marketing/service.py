@@ -7,6 +7,8 @@ from datetime import datetime
 
 from sqlalchemy import text
 
+from app.adapters.safety import user_facing_error
+
 logger = logging.getLogger(__name__)
 
 REPORT_PURPOSE = "marketing_report"
@@ -164,7 +166,7 @@ async def run_report_job(report_id: int, user_id: int, packets: int, simulate_fa
         await _fix_long_headlines(report, name=name, user_id=user_id)
     except Exception as e:
         logger.error("marketing report %d failed: %s", report_id, e, exc_info=True)
-        _finish_failed(report_id, user_id, str(e)[:280])
+        _finish_failed(report_id, user_id, user_facing_error(e)[:280])
         return {"report_id": report_id, "status": "failed"}
 
     db = SessionLocal()

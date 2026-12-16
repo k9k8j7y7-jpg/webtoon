@@ -13,15 +13,15 @@ import os
 import subprocess
 import tempfile
 import time
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 from PIL import Image
 
+from app.adapters.safety import user_facing_error
 from app.config import get_settings
-from app.storage import upload_image, LOCAL_STORAGE_DIR
+from app.storage import LOCAL_STORAGE_DIR
 from app.motion.prompts import build_motion_prompt, VISION_CHECK_PROMPT
 
 logger = logging.getLogger(__name__)
@@ -756,7 +756,7 @@ async def run_motion_pipeline(
                 spec = dict(cut.spec)
                 motion = spec.get("motion", {})
                 motion["status"] = "failed"
-                motion["error"] = str(e)[:200]
+                motion["error"] = user_facing_error(e)
                 motion["updated_at"] = datetime.now(timezone.utc).isoformat()
                 spec["motion"] = motion
                 cut.spec = spec
@@ -769,14 +769,14 @@ async def run_motion_pipeline(
                 user_id=user_id,
                 type="motion_done",
                 title="영상 생성에 실패해 패킷을 돌려드렸어요",
-                body=str(e)[:100],
+                body=user_facing_error(e)[:100],
                 link=f"/projects/{project_id}/episodes/{episode_id}/workflow?gate=5&cut={cut_id}",
             )
 
             db.commit()
             try:
                 send_push([user_id], "motion_done", "영상 생성에 실패해 패킷을 돌려드렸어요",
-                          str(e)[:100],
+                          user_facing_error(e)[:100],
                           f"/projects/{project_id}/episodes/{episode_id}/workflow?gate=5&cut={cut_id}",
                           n.id if n else None)
             except Exception:
@@ -784,7 +784,7 @@ async def run_motion_pipeline(
         finally:
             db.close()
 
-        return {"status": "failed", "candidates": candidates, "error": str(e)}
+        return {"status": "failed", "candidates": candidates, "error": user_facing_error(e)}
 
 
 async def _generate_one_candidate(

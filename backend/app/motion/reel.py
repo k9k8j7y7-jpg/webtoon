@@ -10,7 +10,6 @@
 
 import hashlib
 import io
-import json
 import logging
 import os
 import subprocess
@@ -20,6 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from app.adapters.safety import user_facing_error
 from app.config import get_settings
 from app.storage import LOCAL_STORAGE_DIR
 
@@ -201,7 +201,6 @@ async def generate_reel(
                     "motion_export_path": motion.get("export_path"),
                 })
 
-            episode = db.query(Episode).filter(Episode.id == episode_id).first()
             # _compute_source_hash expects nested "motion" dict
             hash_input = [
                 {"image_url": cd["image_url"], "motion": {"selected": cd["motion_selected"], "export_path": cd["motion_export_path"]}}
@@ -368,7 +367,7 @@ async def generate_reel(
             ep = db3.query(Episode).filter(Episode.id == episode_id).first()
             if ep:
                 gs = dict(ep.gate_status or {})
-                gs["reel"] = {"status": "failed", "error": str(e)[:200]}
+                gs["reel"] = {"status": "failed", "error": user_facing_error(e)}
                 ep.gate_status = gs
                 flag_modified(ep, "gate_status")
 
@@ -377,13 +376,13 @@ async def generate_reel(
                 user_id=user_id,
                 type="reel_done",
                 title="릴스 생성에 실패해 패킷을 돌려드렸어요",
-                body=str(e)[:100],
+                body=user_facing_error(e)[:100],
                 link=f"/projects/{project_id}/episodes/{episode_id}/workflow?gate=5",
             )
             db3.commit()
             try:
                 send_push([user_id], "reel_done", "릴스 생성에 실패해 패킷을 돌려드렸어요",
-                          str(e)[:100],
+                          user_facing_error(e)[:100],
                           f"/projects/{project_id}/episodes/{episode_id}/workflow?gate=5",
                           n.id if n else None)
             except Exception:
@@ -391,4 +390,4 @@ async def generate_reel(
         finally:
             db3.close()
 
-        return {"status": "failed", "error": str(e)}
+        return {"status": "failed", "error": user_facing_error(e)}

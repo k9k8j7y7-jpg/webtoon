@@ -14,6 +14,8 @@ from google.genai import types
 
 from app.config import get_settings
 from app.adapters.base import ImageAdapter, ImageResult
+from app.adapters.safety import SafetyBlockedError, with_safety
+from app.prompts.safety_rules import NO_IMITATION_EN, NO_LOGO_EN, rules_in_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +29,7 @@ IMAGE_MODEL = settings.IMAGE_MODEL
 
 class GeminiImageAdapter(ImageAdapter):
     def __init__(self):
-        self._client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        self._client = with_safety(genai.Client(api_key=settings.GEMINI_API_KEY))  # (224)
 
     async def generate_image(
         self,
@@ -104,6 +106,11 @@ class GeminiImageAdapter(ImageAdapter):
             except Exception:
                 pass
 
+            if isinstance(last_error, SafetyBlockedError):
+                logger.warning("gemini image %s attempt=%d", last_error, attempt)
+                if not last_error.retryable:
+                    break
+
             if attempt <= MAX_RETRIES:
                 logger.warning("generate_image attempt %d failed: %s — retrying in %ds", attempt, last_error, RETRY_DELAY)
                 await asyncio.sleep(RETRY_DELAY)
@@ -129,12 +136,13 @@ class GeminiImageAdapter(ImageAdapter):
             "multi-pose layout, turnaround sheet, or multiple copies of the character. "
             "Single character, single pose, single frame"
         )
+        rules = f"{NO_LOGO_EN}. {NO_IMITATION_EN}"  # (221) 시트 2장 공통
 
         # ── 1. 정면 (single_char 지시 포함) ──
         front_prompt = (
             f"Character design sheet, front view, full body. {character_description}. "
             f"{style_prompt}. White background, character reference sheet, clean lines, detailed. "
-            f"{single_char}. {no_text}."
+            f"{single_char}. {rules}. {no_text}."
         )
         front_result = await self.generate_image(
             prompt=front_prompt,
@@ -151,8 +159,9 @@ class GeminiImageAdapter(ImageAdapter):
             f"Panels in order (top-left to bottom-right): smile, angry, sad, surprised, worried, neutral. "
             f"Each panel exactly one face. "
             f"Identical character design, hair, glasses, outfit in every panel. "
-            f"{character_description}. {style_prompt}. {no_text}."
+            f"{character_description}. {style_prompt}. {rules}. {no_text}."
         )
+        logger.info("prompt_rules sheet front=%s expr=%s", rules_in_prompt(front_prompt), rules_in_prompt(expr_prompt))
         expr_result = await self.generate_image(
             prompt=expr_prompt,
             reference_images=[front_result.image_bytes],
