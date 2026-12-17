@@ -17,6 +17,7 @@ from app.projects.access import get_cut_for_user, load_episode_for_user
 from app.packets.service import require_packets
 from app.jobs import create_job, get_job, run_job_in_background
 from app.config import get_settings
+from app.motion.failure import public_motion
 from app.storage import LOCAL_STORAGE_DIR
 from app.workflow.gate import get_gate_number, get_aspect_ratio
 from app.costs.recorder import set_api_purpose, set_api_user
@@ -168,7 +169,7 @@ async def get_motion(
     if not cut:
         raise HTTPException(status_code=404, detail="Cut not found")
 
-    motion = (cut.spec or {}).get("motion")
+    motion = public_motion((cut.spec or {}).get("motion"))
     if not motion or motion.get("status") == "none":
         return {"status": "none"}
 

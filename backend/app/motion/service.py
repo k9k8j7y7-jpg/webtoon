@@ -19,9 +19,10 @@ from pathlib import Path
 import httpx
 from PIL import Image
 
-from app.adapters.safety import user_facing_error
+from app.adapters.safety import SafetyBlockedError, error_code
 from app.config import get_settings
 from app.storage import LOCAL_STORAGE_DIR
+from app.motion.failure import SAFETY_ERROR_CODE, block_reason, failure_detail
 from app.motion.prompts import build_motion_prompt, VISION_CHECK_PROMPT
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,7 @@ async def _call_veo(image_bytes: bytes, prompt: str, veo_aspect: str) -> bytes |
 
     Veo preview 모델은 2026-10-22 폐기됨.
     대체: gemini-omni-1.2-flash (동기식, base64 or URI).
+    안전 정책 차단이면 SafetyBlockedError, 그 밖의 실패는 None.
     """
     b64 = base64.b64encode(image_bytes).decode()
     api_key = settings.GEMINI_API_KEY
@@ -161,6 +163,13 @@ async def _call_veo(image_bytes: bytes, prompt: str, veo_aspect: str) -> bytes |
     }
 
     t0 = time.time()
+
+    def _raise_if_blocked(status_code: int, text: str) -> None:
+        reason = block_reason(status_code, text)
+        if reason:
+            _record_veo_call(int((time.time() - t0) * 1000), "error", SAFETY_ERROR_CODE)
+            raise SafetyBlockedError("gemini_video", reason)
+
     async with httpx.AsyncClient(timeout=300) as client:
         try:
             resp = await client.post(url, json=body)
@@ -171,6 +180,7 @@ async def _call_veo(image_bytes: bytes, prompt: str, veo_aspect: str) -> bytes |
 
         if resp.status_code != 200:
             logger.error("Video API failed: %d %s", resp.status_code, resp.text[:300])
+            _raise_if_blocked(resp.status_code, resp.text)
             _record_veo_call(int((time.time() - t0) * 1000), "error", f"http_{resp.status_code}")
             return None
 
@@ -178,8 +188,9 @@ async def _call_veo(image_bytes: bytes, prompt: str, veo_aspect: str) -> bytes |
 
         # 에러 체크
         if data.get("status") == "failed" or data.get("error"):
-            err = data.get("error", {})
-            logger.error("Video API error: %s", json.dumps(err)[:300] if err else data.get("status"))
+            err = json.dumps(data.get("error") or data.get("errors") or {}, ensure_ascii=False)
+            logger.error("Video API error: status=%s %s", data.get("status"), err[:300])
+            _raise_if_blocked(resp.status_code, err)
             _record_veo_call(int((time.time() - t0) * 1000), "error", "api_error")
             return None
 
@@ -207,7 +218,16 @@ async def _call_veo(image_bytes: bytes, prompt: str, veo_aspect: str) -> bytes |
                         _record_veo_call(int((time.time() - t0) * 1000), "error", "download_failed")
                         return None
 
-        logger.error("Video API: no video in response (keys: %s)", list(data.keys()))
+        # 영상 대신 거절 문장만 온 경우 — 우리가 보낸 입력(user_input) 단계는 빼고 본다
+        said = " ".join(
+            str(content.get("text") or "")
+            for step in data.get("steps", []) if step.get("type") != "user_input"
+            for content in step.get("content", [])
+        )
+        if data.get("errors"):
+            said = f"{json.dumps(data['errors'], ensure_ascii=False)} {said}"
+        logger.error("Video API: no video in response (status=%s keys=%s) %s", data.get("status"), list(data.keys()), said[:300])
+        _raise_if_blocked(resp.status_code, said)
         _record_veo_call(int((time.time() - t0) * 1000), "error", "no_video")
         return None
 
@@ -620,7 +640,7 @@ async def run_motion_pipeline(
 ) -> dict:
     """모션 생성 파이프라인. BackgroundTasks에서 실행.
 
-    Returns: {"status": "done"|"failed", "candidates": [...], "error": str|None}
+    Returns: {"status": "done"} | {"status": "failed", "error": 안내 문장, "error_code": str|None}
     """
     from app.database import SessionLocal
     from app.jobs import get_job
@@ -681,7 +701,9 @@ async def run_motion_pipeline(
         # 5. 전부 실패 판정 — path가 있는 후보가 하나도 없으면 실패 처리
         all_failed = all(c.get("path") is None for c in candidates)
         if all_failed:
-            raise RuntimeError("모든 후보 생성에 실패했어요 (Veo 안전 필터 또는 API 오류)")
+            if any(c.get("fail") == SAFETY_ERROR_CODE for c in candidates):
+                raise SafetyBlockedError("gemini_video", "all candidates failed")
+            raise RuntimeError("all motion candidates failed")
 
         # 6. 결과 저장 + 알림
         db = SessionLocal()
@@ -738,10 +760,11 @@ async def run_motion_pipeline(
         finally:
             db.close()
 
-        return {"status": "done", "candidates": candidates}
+        return {"status": "done"}
 
     except Exception as e:
         logger.error("Motion pipeline failed for cut %s: %s", cut_id, e, exc_info=True)
+        detail = failure_detail(e)  # 화면·알림에는 안내 문장만, 원문은 위 로그에만
 
         # 패킷 환불
         db = SessionLocal()
@@ -756,7 +779,7 @@ async def run_motion_pipeline(
                 spec = dict(cut.spec)
                 motion = spec.get("motion", {})
                 motion["status"] = "failed"
-                motion["error"] = user_facing_error(e)
+                motion["error"] = detail
                 motion["updated_at"] = datetime.now(timezone.utc).isoformat()
                 spec["motion"] = motion
                 cut.spec = spec
@@ -769,14 +792,14 @@ async def run_motion_pipeline(
                 user_id=user_id,
                 type="motion_done",
                 title="영상 생성에 실패해 패킷을 돌려드렸어요",
-                body=user_facing_error(e)[:100],
+                body=detail,
                 link=f"/projects/{project_id}/episodes/{episode_id}/workflow?gate=5&cut={cut_id}",
             )
 
             db.commit()
             try:
                 send_push([user_id], "motion_done", "영상 생성에 실패해 패킷을 돌려드렸어요",
-                          user_facing_error(e)[:100],
+                          detail,
                           f"/projects/{project_id}/episodes/{episode_id}/workflow?gate=5&cut={cut_id}",
                           n.id if n else None)
             except Exception:
@@ -784,7 +807,7 @@ async def run_motion_pipeline(
         finally:
             db.close()
 
-        return {"status": "failed", "candidates": candidates, "error": user_facing_error(e)}
+        return {"status": "failed", "error": detail, "error_code": error_code(e)}
 
 
 async def _generate_one_candidate(
@@ -808,8 +831,14 @@ async def _generate_one_candidate(
     }
 
     for attempt in range(1 + settings.MOTION_MAX_RETRY):
-        async with sem:
-            raw_mp4 = await _call_veo(padded_bytes, prompt, veo_aspect)
+        try:
+            async with sem:
+                raw_mp4 = await _call_veo(padded_bytes, prompt, veo_aspect)
+        except SafetyBlockedError as e:
+            logger.warning("Candidate %s/%d blocked (attempt %d): %s", cut_id, candidate_idx, attempt + 1, e)
+            if candidate["path"] is None:
+                candidate["fail"] = SAFETY_ERROR_CODE
+            continue
 
         if raw_mp4 is None:
             candidate["checks"]["note"] = f"Veo API failed (attempt {attempt + 1})"
@@ -824,6 +853,7 @@ async def _generate_one_candidate(
         # 저장
         video_url = _save_video(final_mp4, episode_id, cut_id, candidate_idx, version)
         candidate["path"] = video_url
+        candidate.pop("fail", None)
 
         # 비전 검사
         checks = await _vision_check(original_bytes, final_mp4, settings.MOTION_CLIP_SEC)

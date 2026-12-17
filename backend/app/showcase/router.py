@@ -8,6 +8,7 @@ from app.auth.deps import get_optional_user, get_current_user
 from app.users.models import User
 from app.projects.models import Episode, Project, ShowcaseLike
 from app.storyboard.models import Cut
+from app.motion.failure import viewer_motion
 from app.products.models import Product
 from app.social.models import AuthorSubscription
 from app.social.service import author_payload, first_cut_image
@@ -419,7 +420,7 @@ def get_viewer_data(
                 "product_items": (c.spec or {}).get("product_items", []),
                 "pngbubble_items": (c.spec or {}).get("pngbubble_items", []),
                 "characters": (c.spec or {}).get("characters", []),
-                "motion": (c.spec or {}).get("motion"),
+                "motion": viewer_motion((c.spec or {}).get("motion")),
             }
             for c in cuts
         ],

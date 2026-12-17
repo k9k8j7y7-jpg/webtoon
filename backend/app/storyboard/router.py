@@ -20,6 +20,7 @@ from app.storyboard.service import (
     auto_add_mentioned_characters, episode_character_names,
 )
 from app.costs.recorder import set_api_purpose, set_api_user, set_api_episode
+from app.motion.failure import public_motion
 from app.workflow.gate import approve_gate, get_gate_number, get_page_format
 from app.composition.service import compose_cut
 from app.adapters.gemini import generate_text, parse_ai_json, AI_TOKENS_MEDIUM
@@ -254,7 +255,7 @@ async def list_cuts(
             "copy_text_boxes": ((c.spec or {}).get("generation") or {}).get("copy_text_boxes"),
             "prompt_override": bool((c.spec or {}).get("prompt_override")),
             "drama_level": (c.spec or {}).get("drama_level"),
-            "motion": (c.spec or {}).get("motion"),
+            "motion": public_motion((c.spec or {}).get("motion")),
             "device": (c.spec or {}).get("device"),
             "labels": (c.spec or {}).get("labels"),
             "mechanism": (c.spec or {}).get("mechanism"),

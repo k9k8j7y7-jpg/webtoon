@@ -1418,7 +1418,7 @@ export default function Gate5Review({ projectId, episodeId, onRefresh, gateStatu
                     const motionErr = getMotion(cut).error || '영상 생성에 실패했어요';
                     return (
                       <div className="mt-1 space-y-0.5">
-                        <p className="text-[10px] text-red-500 dark:text-red-400 font-bold px-1 line-clamp-1" title={motionErr}>
+                        <p className="text-[10px] text-red-500 dark:text-red-400 font-bold px-1 break-keep">
                           ⚠ {motionErr}
                         </p>
                         <button

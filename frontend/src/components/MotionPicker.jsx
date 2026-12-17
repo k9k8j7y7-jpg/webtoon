@@ -85,7 +85,7 @@ export default function MotionPicker({ cut, onClose, onSelected, onDeleted, onRe
                     <div className="w-full aspect-square bg-gray-50 dark:bg-zinc-800 flex items-center justify-center p-4">
                       <div className="text-center">
                         <AlertTriangle size={20} className="mx-auto mb-2 text-gray-300 dark:text-zinc-600" />
-                        <p className="text-xs text-gray-400 dark:text-zinc-500 font-bold">생성 실패</p>
+                        <p className="text-xs text-gray-400 dark:text-zinc-500 font-bold">{c.fail === 'safety_blocked' ? '안전 정책에 걸렸어요' : '만들지 못했어요'}</p>
                         <p className="text-[10px] text-gray-300 dark:text-zinc-600 mt-1">후보 1개만 만들어졌어요</p>
                       </div>
                     </div>
