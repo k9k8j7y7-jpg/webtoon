@@ -113,8 +113,10 @@ export default function TermsPage() {
             <li>본 약관은 대한민국 법률에 따라 해석되며, 분쟁에 관한 소송은 민사소송법상의 관할 법원에 제기합니다.</li>
           </ol>
 
-          <p className="font-bold" data-testid="terms-effective">부칙: 2026년 9월 9일 시행, {SITE_INFO.policy_effective_date || '(개정 시행일 미정)'} 개정 시행</p>
-          <p>개정 내용: 타인 저작물 모방 생성 금지 항목과 생성물 판매·재배포 금지 조항 추가</p>
+          <p className="font-bold" data-testid="terms-effective">부칙: 2026년 9월 9일 시행{SITE_INFO.policy_effective_date && `, ${SITE_INFO.policy_effective_date} 개정 시행`}</p>
+          {SITE_INFO.policy_effective_date && (
+            <p>개정 내용: 타인 저작물 모방 생성 금지 항목과 생성물 판매·재배포 금지 조항 추가</p>
+          )}
         </div>
       </div>
     </div>
