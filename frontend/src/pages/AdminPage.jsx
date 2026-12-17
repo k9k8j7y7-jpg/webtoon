@@ -1243,14 +1243,14 @@ function EpisodeReportsSection({ filter }) {
                   <span>최근 신고: {row.last_reported_at ? new Date(`${row.last_reported_at}Z`).toLocaleString('ko-KR') : '-'}</span>
                 </div>
               </div>
-              <div className="flex flex-col items-start sm:items-center gap-2 shrink-0">
+              <div className="flex flex-wrap sm:flex-col items-end sm:items-center gap-2 shrink-0">
                 {!row.deleted && (
                   <AdminUnpublish episodeId={row.episode_id} isPublic={row.is_public} locked={row.admin_locked}
                     ownerIsAdmin={row.owner.is_admin} onChanged={load} />
                 )}
                 {row.status === 'open' && (
                   <button onClick={() => dismiss(row)} disabled={busyId === row.episode_id}
-                    className="px-4 py-1.5 rounded-lg text-xs font-bold bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-50">
+                    className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-50">
                     무시
                   </button>
                 )}
@@ -1292,14 +1292,14 @@ function ReportsTab() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <h2 className="text-xl font-bold text-white">신고</h2>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {REPORT_FILTERS.map(f => (
             <button
               key={f.value}
               onClick={() => setFilter(f.value)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 filter === f.value ? 'bg-cyan-500/20 text-cyan-300' : 'text-gray-400 hover:bg-white/5'
               }`}
             >
@@ -1319,7 +1319,7 @@ function ReportsTab() {
       ) : (
         <div className="space-y-3">
           {rows.map(row => (
-            <div key={row.comment_id} className="bg-[#1a1a2e] border border-white/10 rounded-xl p-4 flex gap-4">
+            <div key={row.comment_id} className="bg-[#1a1a2e] border border-white/10 rounded-xl p-4 flex flex-col sm:flex-row gap-4">
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-bold">신고 {row.count}</span>
@@ -1346,12 +1346,12 @@ function ReportsTab() {
                 </div>
               </div>
               {row.status === 'open' && (
-                <div className="flex flex-col gap-2 shrink-0">
+                <div className="flex sm:flex-col gap-2 shrink-0">
                   {row.comment_status === 'visible' && (
                     <button
                       onClick={() => resolve(row, 'delete')}
                       disabled={busyId === row.comment_id}
-                      className="px-4 py-1.5 rounded-lg text-xs font-bold bg-red-500/20 text-red-300 hover:bg-red-500/30 disabled:opacity-50"
+                      className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold bg-red-500/20 text-red-300 hover:bg-red-500/30 disabled:opacity-50"
                     >
                       숨기기
                     </button>
@@ -1359,7 +1359,7 @@ function ReportsTab() {
                   <button
                     onClick={() => resolve(row, 'dismiss')}
                     disabled={busyId === row.comment_id}
-                    className="px-4 py-1.5 rounded-lg text-xs font-bold bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-50"
+                    className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold bg-white/5 text-gray-300 hover:bg-white/10 disabled:opacity-50"
                   >
                     무시
                   </button>
@@ -1982,10 +1982,10 @@ export default function AdminPage() {
   if (!user || !user.is_admin) return null;
 
   return (
-    <div className="min-h-screen bg-[#0f0f23] flex">
-      {/* 왼쪽 사이드바 */}
-      <aside className="w-56 shrink-0 bg-[#12122a] border-r border-white/10 p-4 flex flex-col gap-1">
-        <div className="text-lg font-bold text-cyan-400 mb-6 px-3">EziToon Admin</div>
+    <div className="min-h-screen bg-[#0f0f23] flex flex-col sm:flex-row">
+      {/* 사이드바 — 폰은 위쪽 줄바꿈 메뉴 */}
+      <aside className="sm:w-56 shrink-0 bg-[#12122a] border-b sm:border-b-0 sm:border-r border-white/10 p-3 sm:p-4 flex flex-wrap sm:flex-nowrap sm:flex-col gap-1">
+        <div className="w-full text-lg font-bold text-cyan-400 mb-1 sm:mb-6 px-3">EziToon Admin</div>
         {NAV_ITEMS.map(item => (
           <NavLink
             key={item.to}
@@ -2002,7 +2002,7 @@ export default function AdminPage() {
             {item.label}
           </NavLink>
         ))}
-        <div className="mt-auto pt-4 border-t border-white/10">
+        <div className="sm:mt-auto sm:pt-4 sm:border-t border-white/10">
           <button
             onClick={() => navigate('/my')}
             className="w-full px-3 py-2 rounded-lg text-sm text-gray-500 hover:text-white hover:bg-white/5 text-left transition-colors"
@@ -2013,7 +2013,7 @@ export default function AdminPage() {
       </aside>
 
       {/* 콘텐츠 영역 */}
-      <main className="flex-1 p-8 overflow-auto">
+      <main className="flex-1 min-w-0 p-4 sm:p-8 overflow-auto">
         <Routes>
           <Route index element={<DashboardTab />} />
           <Route path="gallery" element={<GalleryTab />} />
