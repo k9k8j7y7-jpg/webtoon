@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { Settings } from 'lucide-react';
+import { Flag, Settings } from 'lucide-react';
+import api from '../api/client';
 import { Avatar } from '../components/AuthorLink';
 import SubscribeButton from '../components/SubscribeButton';
 import PushNudgeBanner from '../components/PushNudgeBanner';
+import ReportModal, { EPISODE_REPORT_REASONS } from '../components/ReportModal';
 import resolveUrl, { CATEGORY_LABELS } from '../utils/resolveUrl';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/WEBTOON';
@@ -14,6 +16,7 @@ export default function AuthorPage() {
   const { nickname } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [reportTarget, setReportTarget] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,10 +98,9 @@ export default function AuthorPage() {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
             {works.map((w) => (
-              <Link
+              <div
                 key={w.share_token}
-                to={`/view/${w.share_token}`}
-                className="group min-w-0 rounded-2xl overflow-hidden bg-white/5 border border-white/10 hover:border-purple-500/50 transition-colors p-2 flex flex-col no-underline text-white"
+                className="group relative min-w-0 rounded-2xl overflow-hidden bg-white/5 border border-white/10 hover:border-purple-500/50 transition-colors p-2 flex flex-col text-white"
               >
                 <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-[#0A0F1D]/80 mb-2">
                   {w.thumbnail_url ? (
@@ -110,16 +112,34 @@ export default function AuthorPage() {
                     {CATEGORY_LABELS[w.category] || '단편'}
                   </span>
                 </div>
-                <h3 className="text-sm font-bold truncate px-0.5">{w.title}</h3>
+                {/* 링크를 카드 전체로 늘리고 신고 버튼만 그 위에 올림 */}
+                <h3 className="text-sm font-bold truncate px-0.5">
+                  <Link to={`/view/${w.share_token}`} aria-label={w.title || '작품 보기'} className="no-underline text-white after:absolute after:inset-0">{w.title}</Link>
+                </h3>
                 <div className="flex items-center gap-2 text-[11px] text-gray-400 px-0.5 mt-0.5">
                   <span>❤️ {w.like_count || 0}</span>
                   <span>👁 {w.view_count || 0}</span>
+                  {!is_me && w.episode_id && (
+                    <button type="button" data-testid="card-report" aria-label={`${w.title} 신고`} title="신고"
+                      onClick={() => setReportTarget(w)}
+                      className="relative z-10 ml-auto shrink-0 -m-1.5 p-1.5 flex items-center gap-1 text-[11px] text-gray-500 hover:text-amber-300">
+                      <Flag size={12} /> 신고
+                    </button>
+                  )}
                 </div>
-              </Link>
+              </div>
             ))}
           </div>
         )}
       </section>
+      {reportTarget && (
+        <ReportModal
+          title="작품 신고"
+          reasons={EPISODE_REPORT_REASONS}
+          onClose={() => setReportTarget(null)}
+          onSubmit={(reason) => api.post(`/episodes/${reportTarget.episode_id}/report`, { reason })}
+        />
+      )}
       <PushNudgeBanner />
     </main>
   );

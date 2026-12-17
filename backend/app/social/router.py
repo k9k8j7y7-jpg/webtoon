@@ -168,6 +168,7 @@ def get_author_page(
         "is_me": current_user is not None and current_user.id == author.id,
         "works": [
             {
+                "episode_id": ep.id,  # 작품 신고용
                 "share_token": ep.share_token,
                 "title": ep.title or ("" if proj.is_default else proj.title),
                 "genre": proj.genre,
