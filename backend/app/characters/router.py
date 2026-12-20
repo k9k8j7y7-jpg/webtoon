@@ -692,13 +692,16 @@ async def upload_character_photos(
 async def replace_character_photos(
     character_id: int,
     files: list[UploadFile] = File(...),
+    consent_given: bool = Query(default=False),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """실사 캐릭터 사진 교체 (기존 사진 대체)."""
+    """실사 캐릭터 사진 교체 (기존 사진 대체). 새 사진마다 동의 다시 확인(처음 동의로 갈음하지 않음)."""
     character = get_character_for_user(db, character_id, current_user.id)  # (218) 소유자·삭제 가드
     if not character.is_photo_real:
         raise HTTPException(status_code=400, detail="실사 캐릭터만 사진 교체가 가능합니다")
+    if not consent_given:
+        raise HTTPException(status_code=400, detail="본인 또는 동의받은 사람의 사진인지 먼저 체크해 주세요")
 
     if len(files) > 3:
         raise HTTPException(status_code=400, detail="최대 3장까지 가능합니다")

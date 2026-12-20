@@ -489,9 +489,11 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
   const [usePhotoReference, setUsePhotoReference] = useState(false);
   const [charPhotoError, setCharPhotoError] = useState(''); // 사진 업로드 에러 (카드 내 표시)
   const [photoReadConsent, setPhotoReadConsent] = useState(false); // (225) 외형 읽기용 동의 — 실사 캐릭터 동의(consent_given)와 별개, 저장 안 함
+  const [replaceConsent, setReplaceConsent] = useState(false); // 실사 사진 교체 — 새 사진마다 다시 체크(처음 동의로 갈음 안 함), 서버도 400
 
   // is_animal은 백엔드가 게이트1 판정 규칙(story/service._is_animal_character)으로 내려줌
   const openCharEditor = (c, overrides = {}) => {
+    setReplaceConsent(false);
     setEditingChar({
       id: c.id,
       name: c.name,
@@ -1933,18 +1935,24 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                       <p className="text-[9px] text-gray-400 dark:text-gray-500 mt-0.5">이미지 생성에 반영됩니다</p>
                     </div>
                     <p className="text-[9px] text-purple-500 dark:text-purple-400">이름은 이 캐릭터가 연결된 모든 작품에 반영됩니다</p>
+                    {editingChar.is_photo_real && (
+                      <PhotoConsent checked={replaceConsent} onChange={setReplaceConsent} />
+                    )}
                     <div className="flex gap-2">
                       <button onClick={saveCharConditions} disabled={savingChar || (editingChar.is_photo_real && !editingChar.consent_given)}
                         className="flex-1 px-3 py-1.5 text-xs font-bold bg-purple-600 text-white rounded-full hover:bg-purple-700 transition-colors disabled:opacity-50">
                         {savingChar ? '저장 중...' : '저장'}
                       </button>
                       {editingChar.is_photo_real ? (
-                        <label className="flex-1 flex items-center justify-center px-3 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-50">
+                        <label
+                          title={replaceConsent ? '' : '사진 교체 전 위 동의를 체크해 주세요'}
+                          className={`flex-1 flex items-center justify-center px-3 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-full transition-colors ${replaceConsent ? 'hover:bg-blue-700 cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
                           사진 교체
                           <input
                             type="file"
                             accept="image/jpeg,image/png,image/webp"
                             multiple
+                            disabled={!replaceConsent}
                             className="hidden"
                             onChange={async (e) => {
                               const files = Array.from(e.target.files || []).slice(0, 3);
@@ -1952,8 +1960,9 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                               try {
                                 const fd = new FormData();
                                 for (const f of files) fd.append('files', f);
-                                const { data } = await api.post(`/characters/${c.id}/photos/replace`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                                const { data } = await api.post(`/characters/${c.id}/photos/replace?consent_given=${replaceConsent}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
                                 setEditingChar(prev => ({ ...prev, reference_photos: data.reference_photos || [] }));
+                                setReplaceConsent(false); // 다음 교체 때 다시 묻기
                                 setCacheBuster(Date.now());
                               } catch (err) {
                                 setCharPhotoError(err.response?.data?.detail || err.message);

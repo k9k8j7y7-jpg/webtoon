@@ -180,7 +180,7 @@ async def create_report(
             raise HTTPException(status_code=400, detail="후기 목록 형식이 올바르지 않아요")
         if not isinstance(rows, list):
             raise HTTPException(status_code=400, detail="후기 목록 형식이 올바르지 않아요")
-    reviews = svc.parse_review_rows(rows) if rows is not None else svc.parse_reviews_text(reviews_text)
+    reviews = svc.parse_review_rows(rows, keep=(name,)) if rows is not None else svc.parse_reviews_text(reviews_text, keep=(name,))
     review_src = ["텍스트"] if reviews else []
     for f in review_images:
         data, mime = await _read_image(f)
@@ -190,7 +190,7 @@ async def create_report(
             got = await call_claude_json(REVIEW_IMAGE_SYSTEM, "이 캡처의 후기 본문을 JSON으로 옮겨 줘.",
                                          images=[(data, mime)], purpose=svc.INPUT_PURPOSE,
                                          user_id=current_user.id, max_tokens=2500, timeout=60)
-            reviews.extend(svc.clean_review_list(got.get("reviews")))
+            reviews.extend(svc.clean_review_list(got.get("reviews"), keep=(name,)))
             if "캡처" not in review_src:
                 review_src.append("캡처")
         except Exception as e:
@@ -270,7 +270,7 @@ async def run_report(
         if body.channels is not None:
             filled["channels"] = [c for c in body.channels if c in _CHANNEL_CHIPS]
         if body.reviews is not None:
-            inp["reviews"] = svc.clean_review_list(body.reviews)
+            inp["reviews"] = svc.clean_review_list(body.reviews, keep=(rep.name or inp.get("name") or "",))
             filled["reviews"] = inp["reviews"]
     inp["filled"] = filled
     if not (filled.get("description") or inp.get("description") or "").strip():
