@@ -1740,7 +1740,9 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                     </label>
                     {editingChar.is_photo_real && (
                       <div className="space-y-2 pl-5">
-                        <PhotoConsent checked={editingChar.consent_given || false} onChange={v => updateCharField('consent_given', v)} />
+                        {!(editingChar.reference_photos?.length > 0) && ( // 사진이 이미 있으면 숨김 — 교체는 아래 교체용 체크로
+                          <PhotoConsent checked={editingChar.consent_given || false} onChange={v => updateCharField('consent_given', v)} />
+                        )}
                         {!editingChar.consent_given && (
                           <p className="text-[10px] text-red-500 dark:text-red-400 font-bold">동의 체크 후 사진을 업로드할 수 있습니다</p>
                         )}
@@ -1936,7 +1938,7 @@ export default function Gate3Assets({ projectId, episodeId, onRefresh, gateStatu
                     </div>
                     <p className="text-[9px] text-purple-500 dark:text-purple-400">이름은 이 캐릭터가 연결된 모든 작품에 반영됩니다</p>
                     {editingChar.is_photo_real && (
-                      <PhotoConsent checked={replaceConsent} onChange={setReplaceConsent} />
+                      <PhotoConsent checked={replaceConsent} onChange={setReplaceConsent} label="새 사진도 본인 또는 동의받은 사람의 사진입니다" />
                     )}
                     <div className="flex gap-2">
                       <button onClick={saveCharConditions} disabled={savingChar || (editingChar.is_photo_real && !editingChar.consent_given)}
